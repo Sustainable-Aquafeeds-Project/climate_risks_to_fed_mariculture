@@ -231,9 +231,7 @@ label_point <- function(iso3, crs = 4326, data = country_bbox_data) {
 #'
 #' @param path Path to the CSV.
 #' @return A named list keyed by ISO3 code.
-load_country_bbox_data <- function(
-  path = file.path(rawdata_path, "country_bbox_data.csv")
-) {
+load_country_bbox_data <- function(path = file.path(rawdata_path, "country_bbox_data.csv")) {
   bbox_parts <- c("xmin", "ymin", "xmax", "ymax")
   bbox_cols <- paste0("bbox_", bbox_parts)
   bbox_land_cols <- paste0("bbox_land_", bbox_parts)
