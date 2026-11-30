@@ -1,8 +1,7 @@
-library(here)
 library(tidyverse)
+library(here)
 
-bigdata_path <- "D:"
-rdsi_path <- "/mnt/rdsi"
+bigdata_path <- if (str_detect(here(), "mnt/rdsi")) {"/mnt/rdsi/raw_data"} else {"D:/raw_data"}
 
 data_path <- here("data")
 rawdata_path <- here("data", "raw_data")

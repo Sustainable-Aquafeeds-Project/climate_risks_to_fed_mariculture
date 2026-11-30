@@ -4,16 +4,19 @@
 
 library(tidyverse)
 library(terra)
+library(sf)
 library(here)
-library(purrr)
+library(qs2)
 library(future)
 library(furrr)
 
-here("src", "dirs.R") %>% source()
-here("src", "functions.R") %>% source()
+bigdata_path <- if (str_detect(here(), "mnt/rdsi")) {"/mnt/rdsi/raw_data"} else {"D:/raw_data"}
 
-# Raw data -------------------------------------------------------------------------------------------------
-mari_locs <- file.path(rawdata_path, "all_marine_aquaculture_farms_sources_final.csv") %>% 
+# here("src", "dirs.R") %>% source()
+# here("src", "functions.R") %>% source()
+
+# Raw aquaculture locations data ---------------------------------------------------------------------------
+mari_locs <- file.path(bigdata_path, "aquaculture-locations/all_marine_aquaculture_farms_sources_final.csv") %>% 
   read.csv()
 
 mari_locs_sf <- mari_locs %>% 
@@ -24,7 +27,7 @@ mari_locs_sf <- mari_locs %>%
   group_split()
 
 # Get FAO fishing/country data -----------------------------------------------------------------------------
-FAO_shp <- file.path(bigdata_path, "fao/FAO_AREAS_CWP_NOCOASTLINE", "FAO_AREAS_CWP_NOCOASTLINE.shp") %>% 
+FAO_shp <- file.path(bigdata_path, "fao/FAO_AREAS_CWP_NOCOASTLINE/FAO_AREAS_CWP_NOCOASTLINE.shp") %>% 
   read_sf() %>% 
   filter(F_LEVEL == "MAJOR") %>% 
   select(-c(NAME_FR, NAME_ES, F_AREA, F_SUBAREA, F_DIVISION, F_SUBDIVIS, F_SUBUNIT, F_LEVEL, OCEAN, SUBOCEAN, ID, F_STATUS))
@@ -32,34 +35,32 @@ FAO_shp <- file.path(bigdata_path, "fao/FAO_AREAS_CWP_NOCOASTLINE", "FAO_AREAS_C
 # Just the paired codes and countries
 FAO_code_key <- FAO_shp %>% 
   distinct(F_CODE, NAME_EN)
-write.csv(FAO_code_key, file.path(prepdata_path, "FAO_code_key.csv"))
+write.csv(FAO_code_key, here("data/raw_data/FAO_code_key.csv"))
 
 # Intersect farm points with FAO fishing code polygons ----------------------------------------------------
-plan(
-  strategy = "multisession", 
-  workers = parallel::detectCores()-2
-)
 # this_farm <- mari_locs_sf[[1]]
 
-farm_fao_intersect <- furrr::future_map(
+plan(multisession, workers = 15)
+
+farm_fao_intersect <- future_map_dfr(
   mari_locs_sf, 
-  function(this_farm){st_intersection(this_farm, FAO_shp)
-  },
+  function(this_farm){st_intersection(this_farm, FAO_shp)},
   .progress = T,
   .options = furrr_options(seed = TRUE)
   ) %>% 
-  bind_rows() %>% 
   mutate(
     species_group = as.factor(species_group),
-    F_CODE =        as.integer(F_CODE),
-    NAME_EN =       as.factor(NAME_EN)
-  )
+    F_CODE        = as.integer(F_CODE),
+    NAME_EN       = as.factor(NAME_EN)
+  ) %>% 
+  rename(ISO3_Code = iso3c) %>% 
+  mutate(across(where(is.character), str_trim))
 
 plan(sequential)
 
-# Check that all farms have a FAO fishing region code and name
+# Check that all farms have a FAO fishing region code and country name
 farm_fao_intersect %>% 
   filter(is.na(F_CODE) | is.na(NAME_EN))
 
 # Save
-qd_save(farm_fao_intersect, file.path(prepdata_path, "mariculture_locations_FAO_codes.qs"))
+qs_save(farm_fao_intersect, here("data/raw_data/mariculture_locations_FAO_codes.qs"))
