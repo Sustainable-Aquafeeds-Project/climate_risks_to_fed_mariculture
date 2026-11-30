@@ -4,9 +4,9 @@
 # Bias correction uses the decadal mean from 2015-2024 for both datasets.
 #
 # Outputs:
-#   - bigdata_path/ESGF/EC-Earth3P-HR/projected_adjusted/   (bias-corrected rasters)
-#   - data_path/intermediates/comparing-corrected-temps.qs  (diagnostic comparison)
-#   - prepdata_path/global-temperature-changes.qs           (global mean temps)
+#   - bigdata_path/raw_data/ESGF/EC-Earth3P-HR/projected_adjusted/   (bias-corrected rasters)
+#   - data_path/intermediates/comparing-corrected-temps.qs           (diagnostic comparison)
+#   - prepdata_path/global-temperature-changes.qs                    (global mean temps)
 
 library(tidyverse)
 library(terra)
