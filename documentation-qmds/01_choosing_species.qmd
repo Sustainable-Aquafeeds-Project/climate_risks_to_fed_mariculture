@@ -56,7 +56,7 @@ The previous data processing script () has already matched the scientific name r
 
 # here("data-prep-scripts", "aquaculture-production-data.R") %>% source()
 
-FAO_aqua <- file.path(prepdata_path, "FAO_aquaculture_quantity_MA_BR.qs") %>% 
+FAO_aqua <- here("data/raw_data/FAO_aquaculture_quantity_MA_BR.qs") %>% 
   qd_read() %>% 
   select(-status_nm) %>% 
   filter(!str_detect(fao_fishing_area, "Inland waters")) %>% 
