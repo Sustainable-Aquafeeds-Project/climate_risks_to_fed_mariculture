@@ -10,8 +10,10 @@ library(purrr)
 library(ncdf4)
 library(tictoc)
 
-here("src", "dirs.R") %>% source()
-here("src", "functions.R") %>% source()
+bigdata_path <- if (str_detect(here(), "mnt/rdsi")) {"/mnt/rdsi/raw_data"} else {"D:/raw_data"}
+
+# here("src", "dirs.R") %>% source()
+# here("src", "functions.R") %>% source()
 
 # Dataset extract function --------------------------------------------------------------------------------------------
 # An extraction function for this dataset specifically
@@ -52,14 +54,14 @@ extract_raster <- function(filename, varname, day_offset = 0, destpath, destfile
 }
 
 # Extract and prep global SST -----------------------------------------------------------------------------------------
-files <- file.path(bigdata_path, "MUR25-JPL-L4-GLOB-v04.2_4.2", "raw_ncs") %>% 
+files <- file.path(bigdata_path, "NASA/GHRSST_L4_MUR_0.25_SST") %>% 
   list.files(full.names = TRUE, recursive = T) %>% 
   sort() %>% 
-  str_subset(paste0(paste0("/", 2014:2025), collapse = "|"))
+  str_subset(paste0(paste0("/", 2014:2024), collapse = "|"))
 # length(files)
 
 # Make sure directory exists
-destpath <- file.path(bigdata_path, "MUR25-JPL-L4-GLOB-v04.2_4.2", "extracted")
+destpath <- file.path(bigdata_path, "NASA/extracted_rasts")
 dir.create(destpath, showWarnings = F)
 
 # Extract and save
@@ -75,15 +77,35 @@ walk(
 )
 
 # Create mean year 2015-2024 ------------------------------------------------------------------------------------------
-files <- file.path(bigdata_path, "MUR25-JPL-L4-GLOB-v04.2_4.2", "extracted") %>% 
+files <- file.path(bigdata_path, "NASA/extracted_rasts") %>% 
   list.files(full.names = TRUE, recursive = T) %>% 
   sort() %>% 
   str_subset(paste0(2015:2024, collapse = "|"))
 
-files_by_doy <- by_doy(files)
+files_by_doy <- tibble(filenames = files) %>%
+  mutate(
+    date = str_extract(filenames, "\\d{4}-\\d{2}-\\d{2}") %>% as.Date(),
+    doy = yday(date) %>% as.integer(),
+    month_day = format(date, "%m-%d"),
+    leap_year = leap_year(date)
+  ) %>%
+  mutate(
+    # For leap years, Feb 29 gets converted to Feb 28
+    month_day = if_else(month_day == "02-29", "02-28", month_day),
+    doy_adjusted = case_when(
+      leap_year & doy >= 60 ~ doy-1,
+      T ~ doy
+    ) %>% as.integer()
+  ) %>%
+  group_by(doy_adjusted, month_day) %>%
+  summarise(
+    filenamess = list(filenames),
+    .groups = "drop"
+  ) %>%
+  arrange(doy_adjusted)
 
 # Make sure directory exists
-destpath <- file.path(bigdata_path, "MUR25-JPL-L4-GLOB-v04.2_4.2", "meanyears")
+destpath <- file.path(bigdata_path, "NASA/meanyear_2015_2024")
 dir.create(destpath, showWarnings = F)
 
 # Loop through each DOY and create average SST raster

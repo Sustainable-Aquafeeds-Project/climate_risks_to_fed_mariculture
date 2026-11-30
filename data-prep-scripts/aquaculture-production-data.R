@@ -21,7 +21,7 @@ quantity <- file.path(bigdata_path, "fao/Aquaculture_2025.1.0/Aquaculture_Quanti
     value = set_units(value, "t"),
     across(where(is.character), str_trim)
   ) %>% 
-  select(-measure) # all values are quantity_liveweight
+  dplyr::select(-measure) # all values are quantity_liveweight
 
 # Apply environment codes and filter by "marine" and "brackishwater"
 environment_codes <- file.path(bigdata_path, "fao/Aquaculture_2025.1.0/CL_FI_PRODENVIRONMENT.csv") %>% 
@@ -74,16 +74,16 @@ quantity <- quantity %>%
   rename(status_nm = Name_En,
          status_description = Description_En) %>% 
   filter(!status %in% c("L", "N", "M", "O", "Q")) %>% 
-  select(-status, -status_description)
+  dplyr::select(-status, -status_description)
 
 # Apply country and area codes
 country_codes <- file.path(bigdata_path, "fao/Aquaculture_2025.1.0/CL_FI_COUNTRY_GROUPS.csv") %>% 
   read.csv() %>% 
-  select(UN_Code, Identifier, Name_En, ISO3_Code) %>% 
+  dplyr::select(UN_Code, Identifier, Name_En, ISO3_Code) %>% 
   mutate(across(where(is.character), str_trim))
 area_codes <- file.path(bigdata_path, "fao/Aquaculture_2025.1.0/CL_FI_WATERAREA_GROUPS.csv") %>% 
   read.csv() %>% 
-  select(Code, Name_En) %>% 
+  dplyr::select(Code, Name_En) %>% 
   mutate(across(where(is.character), str_trim))
 
 quantity <- quantity %>% 
@@ -114,6 +114,7 @@ isos <- c(
 
 setdiff(isos, quantity$ISO3_Code)
 
+# Fix Zanzibar (Tanzania)
 quantity <- quantity %>% 
   filter(ISO3_Code %in% isos) %>%
   mutate(
@@ -129,11 +130,11 @@ quantity <- quantity %>%
 
 # Save two versions - one marine only, one marine + brackish
 quantity %>% 
-  select(-c(country_un_code, species_alpha_3_code, area_code, environment_alpha_2_code)) %>% 
+  dplyr::select(-c(country_un_code, species_alpha_3_code, area_code, environment_alpha_2_code)) %>% 
   filter(environment != "Brackishwater") %>% 
   qd_save(here("data/raw_data/FAO_aquaculture_quantity_MA.qs"))
 
 quantity %>% 
-  select(-c(country_un_code, species_alpha_3_code, area_code, environment_alpha_2_code)) %>% 
+  dplyr::select(-c(country_un_code, species_alpha_3_code, area_code, environment_alpha_2_code)) %>% 
   qd_save(here("data/raw_data/FAO_aquaculture_quantity_MA_BR.qs"))
 
