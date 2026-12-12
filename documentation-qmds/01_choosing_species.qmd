@@ -304,7 +304,7 @@ Most FAO species records do not map one-to-one onto a single species for easy mo
 ```{r load-model-keys}
 #| code-summary: "Load the species-to-model-name lookup table and join to FAO production data"
 
-model_keys <- file.path(rawdata_path, "top_species_model_keys.csv") %>%
+model_keys <- here("data/raw_data/top_species_model_keys.csv") %>%
   read_csv(show_col_types = FALSE) %>%
   select(-notes) %>%
   mutate(across(where(is.character), str_trim)) %>%
@@ -348,7 +348,7 @@ FAO_with_models <- FAO_with_models %>%
     T ~ model_name
   ))
 
-qs_save(FAO_with_models, file.path(prepdata_path, "FAO_with_models.qs"))
+qs_save(FAO_with_models, here("data/prepped_data/FAO_with_models.qs"))
 ```
 
 Before ranking, I decided to strip out some species that may technically be "fed" but aren't fed formulated feeds or "trash fish".
@@ -1093,7 +1093,7 @@ FAO_with_models %>%
       model_name %in% c("drum_croaker", "meagre") ~ "drum_croaker", 
       TRUE ~ model_name)
     ) %>% 
-    qs_save(file.path(prepdata_path, "FAO_with_models.qs"))
+    qs_save(here("data/prepped_data/FAO_with_models.qs"))
 ```
 
 The 17 manually chosen model names and a representative (typically most-commonly farmed) species for each are listed in @tbl-model-summary. 
@@ -1164,12 +1164,12 @@ FAO_with_models_final_species <- FAO_with_models_final %>%
     .groups = "drop"
   )
 
-write_csv(FAO_with_models_final_species, file.path(prepdata_path, "FAO_with_models_final_species.csv"))
+write_csv(FAO_with_models_final_species, here("data/prepped_data/FAO_with_models_final_species.csv"))
 
 FAO_with_models_final_production <- FAO_with_models_final %>% 
   select(-c(Scientific_Name, Sci_Name_Match, group_name, country_id))
 
-write_csv(FAO_with_models_final_production, file.path(prepdata_path, "FAO_with_models_final_production.csv"))
+write_csv(FAO_with_models_final_production, here("data/prepped_data/FAO_with_models_final_production.csv"))
 ```
 
 ::: {style="display: flex; justify-content: space-between;"}

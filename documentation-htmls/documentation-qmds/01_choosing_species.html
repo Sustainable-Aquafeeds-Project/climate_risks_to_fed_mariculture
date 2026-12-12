@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
 <meta name="author" content="Tormey Reimer">
-<meta name="dcterms.date" content="2026-11-17">
+<meta name="dcterms.date" content="2026-12-01">
 
 <title>1: Choosing Species – FAO Climate Change Risks to Fed Mariculture</title>
 <style>
@@ -4111,7 +4111,7 @@ font-family: inherit;
     <div>
     <div class="quarto-title-meta-heading">Published</div>
     <div class="quarto-title-meta-contents">
-      <p class="date">17 November 2026</p>
+      <p class="date">1 December 2026</p>
     </div>
   </div>
   
@@ -4139,7 +4139,7 @@ font-family: inherit;
 <summary>Load FAO aquaculture production dataset</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># here(&quot;data-prep-scripts&quot;, &quot;aquaculture-production-data.R&quot;) %&gt;% source()</span></span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>FAO_aqua <span class="ot">&lt;-</span> <span class="fu">file.path</span>(prepdata_path, <span class="st">&quot;FAO_aquaculture_quantity_MA_BR.qs&quot;</span>) <span class="sc">%&gt;%</span> </span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>FAO_aqua <span class="ot">&lt;-</span> <span class="fu">here</span>(<span class="st">&quot;data/raw_data/FAO_aquaculture_quantity_MA_BR.qs&quot;</span>) <span class="sc">%&gt;%</span> </span>
 <span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">qd_read</span>() <span class="sc">%&gt;%</span> </span>
 <span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(<span class="sc">-</span>status_nm) <span class="sc">%&gt;%</span> </span>
 <span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(<span class="sc">!</span><span class="fu">str_detect</span>(fao_fishing_area, <span class="st">&quot;Inland waters&quot;</span>)) <span class="sc">%&gt;%</span> </span>
@@ -4450,7 +4450,7 @@ Figure 1: Cumulative production (megatonnes live weight) for the top 20 fed mar
 <div class="cell" data-layout-align="center">
 <details class="code-fold">
 <summary>Load the species-to-model-name lookup table and join to FAO production data</summary>
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb19"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a>model_keys <span class="ot">&lt;-</span> <span class="fu">file.path</span>(rawdata_path, <span class="st">&quot;top_species_model_keys.csv&quot;</span>) <span class="sc">%&gt;%</span></span>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb19"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a>model_keys <span class="ot">&lt;-</span> <span class="fu">here</span>(<span class="st">&quot;data/raw_data/top_species_model_keys.csv&quot;</span>) <span class="sc">%&gt;%</span></span>
 <span id="cb19-2"><a href="#cb19-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">read_csv</span>(<span class="at">show_col_types =</span> <span class="cn">FALSE</span>) <span class="sc">%&gt;%</span></span>
 <span id="cb19-3"><a href="#cb19-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(<span class="sc">-</span>notes) <span class="sc">%&gt;%</span></span>
 <span id="cb19-4"><a href="#cb19-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="fu">across</span>(<span class="fu">where</span>(is.character), str_trim)) <span class="sc">%&gt;%</span></span>
@@ -4503,7 +4503,7 @@ Figure 1: Cumulative production (megatonnes live weight) for the top 20 fed mar
 <span id="cb21-6"><a href="#cb21-6" aria-hidden="true" tabindex="-1"></a>    T <span class="sc">~</span> model_name</span>
 <span id="cb21-7"><a href="#cb21-7" aria-hidden="true" tabindex="-1"></a>  ))</span>
 <span id="cb21-8"><a href="#cb21-8" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb21-9"><a href="#cb21-9" aria-hidden="true" tabindex="-1"></a><span class="fu">qs_save</span>(FAO_with_models, <span class="fu">file.path</span>(prepdata_path, <span class="st">&quot;FAO_with_models.qs&quot;</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb21-9"><a href="#cb21-9" aria-hidden="true" tabindex="-1"></a><span class="fu">qs_save</span>(FAO_with_models, <span class="fu">here</span>(<span class="st">&quot;data/prepped_data/FAO_with_models.qs&quot;</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 </div>
 <p>Before ranking, I decided to strip out some species that may technically be “fed” but aren’t fed formulated feeds or “trash fish”.</p>
@@ -4936,20 +4936,20 @@ Table 1: Countries underrepresented by the compromised list, their top 5 produc
 </figcaption>
 <div aria-describedby="tbl-missed-countries-detail-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
 <div class="cell-output-display">
-<div id="ffdzybmtec" style="padding-left:0px;padding-right:0px;padding-top:10px;padding-bottom:10px;overflow-x:auto;overflow-y:auto;width:auto;height:auto;">
-<style>#ffdzybmtec table {
+<div id="ehahgmvqdy" style="padding-left:0px;padding-right:0px;padding-top:10px;padding-bottom:10px;overflow-x:auto;overflow-y:auto;width:auto;height:auto;">
+<style>#ehahgmvqdy table {
 font-family: system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
 -webkit-font-smoothing: antialiased;
 -moz-osx-font-smoothing: grayscale;
 }
-#ffdzybmtec thead, #ffdzybmtec tbody, #ffdzybmtec tfoot, #ffdzybmtec tr, #ffdzybmtec td, #ffdzybmtec th {
+#ehahgmvqdy thead, #ehahgmvqdy tbody, #ehahgmvqdy tfoot, #ehahgmvqdy tr, #ehahgmvqdy td, #ehahgmvqdy th {
 border-style: none;
 }
-#ffdzybmtec p {
+#ehahgmvqdy p {
 margin: 0;
 padding: 0;
 }
-#ffdzybmtec .gt_table {
+#ehahgmvqdy .gt_table {
 display: table;
 border-collapse: collapse;
 line-height: normal;
@@ -4974,11 +4974,11 @@ border-left-style: none;
 border-left-width: 2px;
 border-left-color: #D3D3D3;
 }
-#ffdzybmtec .gt_caption {
+#ehahgmvqdy .gt_caption {
 padding-top: 4px;
 padding-bottom: 4px;
 }
-#ffdzybmtec .gt_title {
+#ehahgmvqdy .gt_title {
 color: #333333;
 font-size: 125%;
 font-weight: initial;
@@ -4989,7 +4989,7 @@ padding-right: 5px;
 border-bottom-color: #FFFFFF;
 border-bottom-width: 0;
 }
-#ffdzybmtec .gt_subtitle {
+#ehahgmvqdy .gt_subtitle {
 color: #333333;
 font-size: 85%;
 font-weight: initial;
@@ -5000,7 +5000,7 @@ padding-right: 5px;
 border-top-color: #FFFFFF;
 border-top-width: 0;
 }
-#ffdzybmtec .gt_heading {
+#ehahgmvqdy .gt_heading {
 background-color: #FFFFFF;
 text-align: center;
 border-bottom-color: #FFFFFF;
@@ -5011,12 +5011,12 @@ border-right-style: none;
 border-right-width: 1px;
 border-right-color: #D3D3D3;
 }
-#ffdzybmtec .gt_bottom_border {
+#ehahgmvqdy .gt_bottom_border {
 border-bottom-style: solid;
 border-bottom-width: 2px;
 border-bottom-color: #D3D3D3;
 }
-#ffdzybmtec .gt_col_headings {
+#ehahgmvqdy .gt_col_headings {
 border-top-style: solid;
 border-top-width: 2px;
 border-top-color: #D3D3D3;
@@ -5030,7 +5030,7 @@ border-right-style: none;
 border-right-width: 1px;
 border-right-color: #D3D3D3;
 }
-#ffdzybmtec .gt_col_heading {
+#ehahgmvqdy .gt_col_heading {
 color: #333333;
 background-color: #FFFFFF;
 font-size: 100%;
@@ -5049,7 +5049,7 @@ padding-left: 5px;
 padding-right: 5px;
 overflow-x: hidden;
 }
-#ffdzybmtec .gt_column_spanner_outer {
+#ehahgmvqdy .gt_column_spanner_outer {
 color: #333333;
 background-color: #FFFFFF;
 font-size: 100%;
@@ -5060,13 +5060,13 @@ padding-bottom: 0;
 padding-left: 4px;
 padding-right: 4px;
 }
-#ffdzybmtec .gt_column_spanner_outer:first-child {
+#ehahgmvqdy .gt_column_spanner_outer:first-child {
 padding-left: 0;
 }
-#ffdzybmtec .gt_column_spanner_outer:last-child {
+#ehahgmvqdy .gt_column_spanner_outer:last-child {
 padding-right: 0;
 }
-#ffdzybmtec .gt_column_spanner {
+#ehahgmvqdy .gt_column_spanner {
 border-bottom-style: solid;
 border-bottom-width: 2px;
 border-bottom-color: #D3D3D3;
@@ -5077,10 +5077,10 @@ overflow-x: hidden;
 display: inline-block;
 width: 100%;
 }
-#ffdzybmtec .gt_spanner_row {
+#ehahgmvqdy .gt_spanner_row {
 border-bottom-style: hidden;
 }
-#ffdzybmtec .gt_group_heading {
+#ehahgmvqdy .gt_group_heading {
 padding-top: 8px;
 padding-bottom: 8px;
 padding-left: 5px;
@@ -5105,7 +5105,7 @@ border-right-color: #D3D3D3;
 vertical-align: middle;
 text-align: left;
 }
-#ffdzybmtec .gt_empty_group_heading {
+#ehahgmvqdy .gt_empty_group_heading {
 padding: 0.5px;
 color: #333333;
 background-color: #FFFFFF;
@@ -5119,13 +5119,13 @@ border-bottom-width: 2px;
 border-bottom-color: #D3D3D3;
 vertical-align: middle;
 }
-#ffdzybmtec .gt_from_md > :first-child {
+#ehahgmvqdy .gt_from_md > :first-child {
 margin-top: 0;
 }
-#ffdzybmtec .gt_from_md > :last-child {
+#ehahgmvqdy .gt_from_md > :last-child {
 margin-bottom: 0;
 }
-#ffdzybmtec .gt_row {
+#ehahgmvqdy .gt_row {
 padding-top: 8px;
 padding-bottom: 8px;
 padding-left: 5px;
@@ -5143,7 +5143,7 @@ border-right-color: #D3D3D3;
 vertical-align: middle;
 overflow-x: hidden;
 }
-#ffdzybmtec .gt_stub {
+#ehahgmvqdy .gt_stub {
 color: #333333;
 background-color: #FFFFFF;
 font-size: 100%;
@@ -5155,7 +5155,7 @@ border-right-color: #D3D3D3;
 padding-left: 5px;
 padding-right: 5px;
 }
-#ffdzybmtec .gt_stub_row_group {
+#ehahgmvqdy .gt_stub_row_group {
 color: #333333;
 background-color: #FFFFFF;
 font-size: 100%;
@@ -5168,13 +5168,13 @@ padding-left: 5px;
 padding-right: 5px;
 vertical-align: top;
 }
-#ffdzybmtec .gt_row_group_first td {
+#ehahgmvqdy .gt_row_group_first td {
 border-top-width: 2px;
 }
-#ffdzybmtec .gt_row_group_first th {
+#ehahgmvqdy .gt_row_group_first th {
 border-top-width: 2px;
 }
-#ffdzybmtec .gt_summary_row {
+#ehahgmvqdy .gt_summary_row {
 color: #333333;
 background-color: #FFFFFF;
 text-transform: inherit;
@@ -5183,14 +5183,14 @@ padding-bottom: 8px;
 padding-left: 5px;
 padding-right: 5px;
 }
-#ffdzybmtec .gt_first_summary_row {
+#ehahgmvqdy .gt_first_summary_row {
 border-top-style: solid;
 border-top-color: #D3D3D3;
 }
-#ffdzybmtec .gt_first_summary_row.thick {
+#ehahgmvqdy .gt_first_summary_row.thick {
 border-top-width: 2px;
 }
-#ffdzybmtec .gt_last_summary_row {
+#ehahgmvqdy .gt_last_summary_row {
 padding-top: 8px;
 padding-bottom: 8px;
 padding-left: 5px;
@@ -5199,7 +5199,7 @@ border-bottom-style: solid;
 border-bottom-width: 2px;
 border-bottom-color: #D3D3D3;
 }
-#ffdzybmtec .gt_grand_summary_row {
+#ehahgmvqdy .gt_grand_summary_row {
 color: #333333;
 background-color: #FFFFFF;
 text-transform: inherit;
@@ -5208,7 +5208,7 @@ padding-bottom: 8px;
 padding-left: 5px;
 padding-right: 5px;
 }
-#ffdzybmtec .gt_first_grand_summary_row {
+#ehahgmvqdy .gt_first_grand_summary_row {
 padding-top: 8px;
 padding-bottom: 8px;
 padding-left: 5px;
@@ -5217,7 +5217,7 @@ border-top-style: double;
 border-top-width: 6px;
 border-top-color: #D3D3D3;
 }
-#ffdzybmtec .gt_last_grand_summary_row_top {
+#ehahgmvqdy .gt_last_grand_summary_row_top {
 padding-top: 8px;
 padding-bottom: 8px;
 padding-left: 5px;
@@ -5226,10 +5226,10 @@ border-bottom-style: double;
 border-bottom-width: 6px;
 border-bottom-color: #D3D3D3;
 }
-#ffdzybmtec .gt_striped {
+#ehahgmvqdy .gt_striped {
 background-color: rgba(128, 128, 128, 0.05);
 }
-#ffdzybmtec .gt_table_body {
+#ehahgmvqdy .gt_table_body {
 border-top-style: solid;
 border-top-width: 2px;
 border-top-color: #D3D3D3;
@@ -5237,7 +5237,7 @@ border-bottom-style: solid;
 border-bottom-width: 2px;
 border-bottom-color: #D3D3D3;
 }
-#ffdzybmtec .gt_footnotes {
+#ehahgmvqdy .gt_footnotes {
 color: #333333;
 background-color: #FFFFFF;
 border-bottom-style: none;
@@ -5250,7 +5250,7 @@ border-right-style: none;
 border-right-width: 2px;
 border-right-color: #D3D3D3;
 }
-#ffdzybmtec .gt_footnote {
+#ehahgmvqdy .gt_footnote {
 margin: 0px;
 font-size: 90%;
 padding-top: 4px;
@@ -5258,7 +5258,7 @@ padding-bottom: 4px;
 padding-left: 5px;
 padding-right: 5px;
 }
-#ffdzybmtec .gt_sourcenotes {
+#ehahgmvqdy .gt_sourcenotes {
 color: #333333;
 background-color: #FFFFFF;
 border-bottom-style: none;
@@ -5271,64 +5271,64 @@ border-right-style: none;
 border-right-width: 2px;
 border-right-color: #D3D3D3;
 }
-#ffdzybmtec .gt_sourcenote {
+#ehahgmvqdy .gt_sourcenote {
 font-size: 90%;
 padding-top: 4px;
 padding-bottom: 4px;
 padding-left: 5px;
 padding-right: 5px;
 }
-#ffdzybmtec .gt_left {
+#ehahgmvqdy .gt_left {
 text-align: left;
 }
-#ffdzybmtec .gt_center {
+#ehahgmvqdy .gt_center {
 text-align: center;
 }
-#ffdzybmtec .gt_right {
+#ehahgmvqdy .gt_right {
 text-align: right;
 font-variant-numeric: tabular-nums;
 }
-#ffdzybmtec .gt_font_normal {
+#ehahgmvqdy .gt_font_normal {
 font-weight: normal;
 }
-#ffdzybmtec .gt_font_bold {
+#ehahgmvqdy .gt_font_bold {
 font-weight: bold;
 }
-#ffdzybmtec .gt_font_italic {
+#ehahgmvqdy .gt_font_italic {
 font-style: italic;
 }
-#ffdzybmtec .gt_super {
+#ehahgmvqdy .gt_super {
 font-size: 65%;
 }
-#ffdzybmtec .gt_footnote_marks {
+#ehahgmvqdy .gt_footnote_marks {
 font-size: 75%;
 vertical-align: 0.4em;
 position: initial;
 }
-#ffdzybmtec .gt_asterisk {
+#ehahgmvqdy .gt_asterisk {
 font-size: 100%;
 vertical-align: 0;
 }
-#ffdzybmtec .gt_indent_1 {
+#ehahgmvqdy .gt_indent_1 {
 text-indent: 5px;
 }
-#ffdzybmtec .gt_indent_2 {
+#ehahgmvqdy .gt_indent_2 {
 text-indent: 10px;
 }
-#ffdzybmtec .gt_indent_3 {
+#ehahgmvqdy .gt_indent_3 {
 text-indent: 15px;
 }
-#ffdzybmtec .gt_indent_4 {
+#ehahgmvqdy .gt_indent_4 {
 text-indent: 20px;
 }
-#ffdzybmtec .gt_indent_5 {
+#ehahgmvqdy .gt_indent_5 {
 text-indent: 25px;
 }
-#ffdzybmtec .katex-display {
+#ehahgmvqdy .katex-display {
 display: inline-flex !important;
 margin-bottom: 0.75em !important;
 }
-#ffdzybmtec div.Reactable > div.rt-table > div.rt-thead > div.rt-tr.rt-tr-group-header > div.rt-th-group:after {
+#ehahgmvqdy div.Reactable > div.rt-table > div.rt-thead > div.rt-tr.rt-tr-group-header > div.rt-th-group:after {
 height: 0px !important;
 }
 </style>
@@ -5347,273 +5347,273 @@ height: 0px !important;
 </thead>
 <tbody class="gt_table_body">
 <tr class="odd">
-<td class="gt_row gt_right" headers="Country prod (t)">1325165.00</td>
+<td class="gt_row gt_right" headers="Country-prod-(t)">1325165.00</td>
 <td class="gt_row gt_left" headers="Country">Bangladesh</td>
 <td class="gt_row gt_center" headers="Group">Actinopterygii</td>
-<td class="gt_row gt_center" headers="Common name">general_fish</td>
-<td class="gt_row gt_right" headers="Species prod. (t)">694922.0</td>
-<td class="gt_row gt_right" headers="Species prop. (%)">52.4</td>
+<td class="gt_row gt_center" headers="Common-name">general_fish</td>
+<td class="gt_row gt_right" headers="Species-prod.-(t)">694922.0</td>
+<td class="gt_row gt_right" headers="Species-prop.-(%)">52.4</td>
 <td class="gt_row gt_left" headers="Included?"></td>
 </tr>
 <tr class="even">
-<td class="gt_row gt_right" headers="Country prod (t)">1325165.00</td>
+<td class="gt_row gt_right" headers="Country-prod-(t)">1325165.00</td>
 <td class="gt_row gt_left" headers="Country">Bangladesh</td>
 <td class="gt_row gt_center" headers="Group">Penaeus monodon</td>
-<td class="gt_row gt_center" headers="Common name">shrimp</td>
-<td class="gt_row gt_right" headers="Species prod. (t)">474478.0</td>
-<td class="gt_row gt_right" headers="Species prop. (%)">35.8</td>
+<td class="gt_row gt_center" headers="Common-name">shrimp</td>
+<td class="gt_row gt_right" headers="Species-prod.-(t)">474478.0</td>
+<td class="gt_row gt_right" headers="Species-prop.-(%)">35.8</td>
 <td class="gt_row gt_left" headers="Included?">Y</td>
 </tr>
 <tr class="odd">
-<td class="gt_row gt_right" headers="Country prod (t)">1325165.00</td>
+<td class="gt_row gt_right" headers="Country-prod-(t)">1325165.00</td>
 <td class="gt_row gt_left" headers="Country">Bangladesh</td>
 <td class="gt_row gt_center" headers="Group">Scylla olivacea</td>
-<td class="gt_row gt_center" headers="Common name">crabs</td>
-<td class="gt_row gt_right" headers="Species prod. (t)">50906.0</td>
-<td class="gt_row gt_right" headers="Species prop. (%)">3.8</td>
+<td class="gt_row gt_center" headers="Common-name">crabs</td>
+<td class="gt_row gt_right" headers="Species-prod.-(t)">50906.0</td>
+<td class="gt_row gt_right" headers="Species-prop.-(%)">3.8</td>
 <td class="gt_row gt_left" headers="Included?">Y</td>
 </tr>
 <tr class="even">
-<td class="gt_row gt_right" headers="Country prod (t)">1325165.00</td>
+<td class="gt_row gt_right" headers="Country-prod-(t)">1325165.00</td>
 <td class="gt_row gt_left" headers="Country">Bangladesh</td>
 <td class="gt_row gt_center" headers="Group">Metapenaeus monoceros</td>
-<td class="gt_row gt_center" headers="Common name">shrimp</td>
-<td class="gt_row gt_right" headers="Species prod. (t)">46808.0</td>
-<td class="gt_row gt_right" headers="Species prop. (%)">3.5</td>
+<td class="gt_row gt_center" headers="Common-name">shrimp</td>
+<td class="gt_row gt_right" headers="Species-prod.-(t)">46808.0</td>
+<td class="gt_row gt_right" headers="Species-prop.-(%)">3.5</td>
 <td class="gt_row gt_left" headers="Included?">Y</td>
 </tr>
 <tr class="odd">
-<td class="gt_row gt_right" headers="Country prod (t)">1325165.00</td>
+<td class="gt_row gt_right" headers="Country-prod-(t)">1325165.00</td>
 <td class="gt_row gt_left" headers="Country">Bangladesh</td>
 <td class="gt_row gt_center" headers="Group">Penaeus spp</td>
-<td class="gt_row gt_center" headers="Common name">shrimp</td>
-<td class="gt_row gt_right" headers="Species prod. (t)">42873.0</td>
-<td class="gt_row gt_right" headers="Species prop. (%)">3.2</td>
+<td class="gt_row gt_center" headers="Common-name">shrimp</td>
+<td class="gt_row gt_right" headers="Species-prod.-(t)">42873.0</td>
+<td class="gt_row gt_right" headers="Species-prop.-(%)">3.2</td>
 <td class="gt_row gt_left" headers="Included?">Y</td>
 </tr>
 <tr class="even">
-<td class="gt_row gt_right" headers="Country prod (t)">5316.99</td>
+<td class="gt_row gt_right" headers="Country-prod-(t)">5316.99</td>
 <td class="gt_row gt_left" headers="Country">China, Hong Kong SAR</td>
 <td class="gt_row gt_center" headers="Group">Actinopterygii</td>
-<td class="gt_row gt_center" headers="Common name">general_fish</td>
-<td class="gt_row gt_right" headers="Species prod. (t)">3564.1</td>
-<td class="gt_row gt_right" headers="Species prop. (%)">67.0</td>
+<td class="gt_row gt_center" headers="Common-name">general_fish</td>
+<td class="gt_row gt_right" headers="Species-prod.-(t)">3564.1</td>
+<td class="gt_row gt_right" headers="Species-prop.-(%)">67.0</td>
 <td class="gt_row gt_left" headers="Included?"></td>
 </tr>
 <tr class="odd">
-<td class="gt_row gt_right" headers="Country prod (t)">5316.99</td>
+<td class="gt_row gt_right" headers="Country-prod-(t)">5316.99</td>
 <td class="gt_row gt_left" headers="Country">China, Hong Kong SAR</td>
 <td class="gt_row gt_center" headers="Group">Epinephelus coioides</td>
-<td class="gt_row gt_center" headers="Common name">grouper</td>
-<td class="gt_row gt_right" headers="Species prod. (t)">800.3</td>
-<td class="gt_row gt_right" headers="Species prop. (%)">15.1</td>
+<td class="gt_row gt_center" headers="Common-name">grouper</td>
+<td class="gt_row gt_right" headers="Species-prod.-(t)">800.3</td>
+<td class="gt_row gt_right" headers="Species-prop.-(%)">15.1</td>
 <td class="gt_row gt_left" headers="Included?">Y</td>
 </tr>
 <tr class="even">
-<td class="gt_row gt_right" headers="Country prod (t)">5316.99</td>
+<td class="gt_row gt_right" headers="Country-prod-(t)">5316.99</td>
 <td class="gt_row gt_left" headers="Country">China, Hong Kong SAR</td>
 <td class="gt_row gt_center" headers="Group">Lutjanus spp</td>
-<td class="gt_row gt_center" headers="Common name">snappers</td>
-<td class="gt_row gt_right" headers="Species prod. (t)">382.6</td>
-<td class="gt_row gt_right" headers="Species prop. (%)">7.2</td>
+<td class="gt_row gt_center" headers="Common-name">snappers</td>
+<td class="gt_row gt_right" headers="Species-prod.-(t)">382.6</td>
+<td class="gt_row gt_right" headers="Species-prop.-(%)">7.2</td>
 <td class="gt_row gt_left" headers="Included?"></td>
 </tr>
 <tr class="odd">
-<td class="gt_row gt_right" headers="Country prod (t)">5316.99</td>
+<td class="gt_row gt_right" headers="Country-prod-(t)">5316.99</td>
 <td class="gt_row gt_left" headers="Country">China, Hong Kong SAR</td>
 <td class="gt_row gt_center" headers="Group">Trachinotus blochii</td>
-<td class="gt_row gt_center" headers="Common name">jack_pompano</td>
-<td class="gt_row gt_right" headers="Species prod. (t)">263.8</td>
-<td class="gt_row gt_right" headers="Species prop. (%)">5.0</td>
+<td class="gt_row gt_center" headers="Common-name">jack_pompano</td>
+<td class="gt_row gt_right" headers="Species-prod.-(t)">263.8</td>
+<td class="gt_row gt_right" headers="Species-prop.-(%)">5.0</td>
 <td class="gt_row gt_left" headers="Included?">Y</td>
 </tr>
 <tr class="even">
-<td class="gt_row gt_right" headers="Country prod (t)">5316.99</td>
+<td class="gt_row gt_right" headers="Country-prod-(t)">5316.99</td>
 <td class="gt_row gt_left" headers="Country">China, Hong Kong SAR</td>
 <td class="gt_row gt_center" headers="Group">Lutjanus argentimaculatus</td>
-<td class="gt_row gt_center" headers="Common name">snappers</td>
-<td class="gt_row gt_right" headers="Species prod. (t)">154.9</td>
-<td class="gt_row gt_right" headers="Species prop. (%)">2.9</td>
+<td class="gt_row gt_center" headers="Common-name">snappers</td>
+<td class="gt_row gt_right" headers="Species-prod.-(t)">154.9</td>
+<td class="gt_row gt_right" headers="Species-prop.-(%)">2.9</td>
 <td class="gt_row gt_left" headers="Included?"></td>
 </tr>
 <tr class="odd">
-<td class="gt_row gt_right" headers="Country prod (t)">1740.00</td>
+<td class="gt_row gt_right" headers="Country-prod-(t)">1740.00</td>
 <td class="gt_row gt_left" headers="Country">Democratic People&#39;s Republic of Korea</td>
 <td class="gt_row gt_center" headers="Group">Apostichopus japonicus</td>
-<td class="gt_row gt_center" headers="Common name">sea_cucumber</td>
-<td class="gt_row gt_right" headers="Species prod. (t)">600.0</td>
-<td class="gt_row gt_right" headers="Species prop. (%)">34.5</td>
+<td class="gt_row gt_center" headers="Common-name">sea_cucumber</td>
+<td class="gt_row gt_right" headers="Species-prod.-(t)">600.0</td>
+<td class="gt_row gt_right" headers="Species-prop.-(%)">34.5</td>
 <td class="gt_row gt_left" headers="Included?"></td>
 </tr>
 <tr class="even">
-<td class="gt_row gt_right" headers="Country prod (t)">1740.00</td>
+<td class="gt_row gt_right" headers="Country-prod-(t)">1740.00</td>
 <td class="gt_row gt_left" headers="Country">Democratic People&#39;s Republic of Korea</td>
 <td class="gt_row gt_center" headers="Group">Actinopterygii</td>
-<td class="gt_row gt_center" headers="Common name">general_fish</td>
-<td class="gt_row gt_right" headers="Species prod. (t)">490.0</td>
-<td class="gt_row gt_right" headers="Species prop. (%)">28.2</td>
+<td class="gt_row gt_center" headers="Common-name">general_fish</td>
+<td class="gt_row gt_right" headers="Species-prod.-(t)">490.0</td>
+<td class="gt_row gt_right" headers="Species-prop.-(%)">28.2</td>
 <td class="gt_row gt_left" headers="Included?"></td>
 </tr>
 <tr class="odd">
-<td class="gt_row gt_right" headers="Country prod (t)">1740.00</td>
+<td class="gt_row gt_right" headers="Country-prod-(t)">1740.00</td>
 <td class="gt_row gt_left" headers="Country">Democratic People&#39;s Republic of Korea</td>
 <td class="gt_row gt_center" headers="Group">Salmo salar</td>
-<td class="gt_row gt_center" headers="Common name">atlantic_salmon</td>
-<td class="gt_row gt_right" headers="Species prod. (t)">280.0</td>
-<td class="gt_row gt_right" headers="Species prop. (%)">16.1</td>
+<td class="gt_row gt_center" headers="Common-name">atlantic_salmon</td>
+<td class="gt_row gt_right" headers="Species-prod.-(t)">280.0</td>
+<td class="gt_row gt_right" headers="Species-prop.-(%)">16.1</td>
 <td class="gt_row gt_left" headers="Included?"></td>
 </tr>
 <tr class="even">
-<td class="gt_row gt_right" headers="Country prod (t)">1740.00</td>
+<td class="gt_row gt_right" headers="Country-prod-(t)">1740.00</td>
 <td class="gt_row gt_left" headers="Country">Democratic People&#39;s Republic of Korea</td>
 <td class="gt_row gt_center" headers="Group">Salmo salar</td>
-<td class="gt_row gt_center" headers="Common name">general_salmonid</td>
-<td class="gt_row gt_right" headers="Species prod. (t)">280.0</td>
-<td class="gt_row gt_right" headers="Species prop. (%)">16.1</td>
+<td class="gt_row gt_center" headers="Common-name">general_salmonid</td>
+<td class="gt_row gt_right" headers="Species-prod.-(t)">280.0</td>
+<td class="gt_row gt_right" headers="Species-prop.-(%)">16.1</td>
 <td class="gt_row gt_left" headers="Included?"></td>
 </tr>
 <tr class="odd">
-<td class="gt_row gt_right" headers="Country prod (t)">1740.00</td>
+<td class="gt_row gt_right" headers="Country-prod-(t)">1740.00</td>
 <td class="gt_row gt_left" headers="Country">Democratic People&#39;s Republic of Korea</td>
 <td class="gt_row gt_center" headers="Group">Takifugu rubripes</td>
-<td class="gt_row gt_center" headers="Common name">pufferfish</td>
-<td class="gt_row gt_right" headers="Species prod. (t)">90.0</td>
-<td class="gt_row gt_right" headers="Species prop. (%)">5.2</td>
+<td class="gt_row gt_center" headers="Common-name">pufferfish</td>
+<td class="gt_row gt_right" headers="Species-prod.-(t)">90.0</td>
+<td class="gt_row gt_right" headers="Species-prop.-(%)">5.2</td>
 <td class="gt_row gt_left" headers="Included?"></td>
 </tr>
 <tr class="even">
-<td class="gt_row gt_right" headers="Country prod (t)">86693.12</td>
+<td class="gt_row gt_right" headers="Country-prod-(t)">86693.12</td>
 <td class="gt_row gt_left" headers="Country">Malta</td>
 <td class="gt_row gt_center" headers="Group">Thunnus thynnus</td>
-<td class="gt_row gt_center" headers="Common name">tuna</td>
-<td class="gt_row gt_right" headers="Species prod. (t)">70881.9</td>
-<td class="gt_row gt_right" headers="Species prop. (%)">81.8</td>
+<td class="gt_row gt_center" headers="Common-name">tuna</td>
+<td class="gt_row gt_right" headers="Species-prod.-(t)">70881.9</td>
+<td class="gt_row gt_right" headers="Species-prop.-(%)">81.8</td>
 <td class="gt_row gt_left" headers="Included?"></td>
 </tr>
 <tr class="odd">
-<td class="gt_row gt_right" headers="Country prod (t)">86693.12</td>
+<td class="gt_row gt_right" headers="Country-prod-(t)">86693.12</td>
 <td class="gt_row gt_left" headers="Country">Malta</td>
 <td class="gt_row gt_center" headers="Group">Sparus aurata</td>
-<td class="gt_row gt_center" headers="Common name">porgies</td>
-<td class="gt_row gt_right" headers="Species prod. (t)">14002.0</td>
-<td class="gt_row gt_right" headers="Species prop. (%)">16.2</td>
+<td class="gt_row gt_center" headers="Common-name">porgies</td>
+<td class="gt_row gt_right" headers="Species-prod.-(t)">14002.0</td>
+<td class="gt_row gt_right" headers="Species-prop.-(%)">16.2</td>
 <td class="gt_row gt_left" headers="Included?">Y</td>
 </tr>
 <tr class="even">
-<td class="gt_row gt_right" headers="Country prod (t)">86693.12</td>
+<td class="gt_row gt_right" headers="Country-prod-(t)">86693.12</td>
 <td class="gt_row gt_left" headers="Country">Malta</td>
 <td class="gt_row gt_center" headers="Group">Actinopterygii</td>
-<td class="gt_row gt_center" headers="Common name">general_fish</td>
-<td class="gt_row gt_right" headers="Species prod. (t)">1283.4</td>
-<td class="gt_row gt_right" headers="Species prop. (%)">1.5</td>
+<td class="gt_row gt_center" headers="Common-name">general_fish</td>
+<td class="gt_row gt_right" headers="Species-prod.-(t)">1283.4</td>
+<td class="gt_row gt_right" headers="Species-prop.-(%)">1.5</td>
 <td class="gt_row gt_left" headers="Included?"></td>
 </tr>
 <tr class="odd">
-<td class="gt_row gt_right" headers="Country prod (t)">86693.12</td>
+<td class="gt_row gt_right" headers="Country-prod-(t)">86693.12</td>
 <td class="gt_row gt_left" headers="Country">Malta</td>
 <td class="gt_row gt_center" headers="Group">Dicentrarchus labrax</td>
-<td class="gt_row gt_center" headers="Common name">bass</td>
-<td class="gt_row gt_right" headers="Species prod. (t)">525.8</td>
-<td class="gt_row gt_right" headers="Species prop. (%)">0.6</td>
+<td class="gt_row gt_center" headers="Common-name">bass</td>
+<td class="gt_row gt_right" headers="Species-prod.-(t)">525.8</td>
+<td class="gt_row gt_right" headers="Species-prop.-(%)">0.6</td>
 <td class="gt_row gt_left" headers="Included?">Y</td>
 </tr>
 <tr class="even">
-<td class="gt_row gt_right" headers="Country prod (t)">245.00</td>
+<td class="gt_row gt_right" headers="Country-prod-(t)">245.00</td>
 <td class="gt_row gt_left" headers="Country">Mozambique</td>
 <td class="gt_row gt_center" headers="Group">Argyrosomus japonicus</td>
-<td class="gt_row gt_center" headers="Common name">meagres</td>
-<td class="gt_row gt_right" headers="Species prod. (t)">136.0</td>
-<td class="gt_row gt_right" headers="Species prop. (%)">55.5</td>
+<td class="gt_row gt_center" headers="Common-name">meagres</td>
+<td class="gt_row gt_right" headers="Species-prod.-(t)">136.0</td>
+<td class="gt_row gt_right" headers="Species-prop.-(%)">55.5</td>
 <td class="gt_row gt_left" headers="Included?"></td>
 </tr>
 <tr class="odd">
-<td class="gt_row gt_right" headers="Country prod (t)">245.00</td>
+<td class="gt_row gt_right" headers="Country-prod-(t)">245.00</td>
 <td class="gt_row gt_left" headers="Country">Mozambique</td>
 <td class="gt_row gt_center" headers="Group">Penaeus monodon</td>
-<td class="gt_row gt_center" headers="Common name">shrimp</td>
-<td class="gt_row gt_right" headers="Species prod. (t)">79.0</td>
-<td class="gt_row gt_right" headers="Species prop. (%)">32.2</td>
+<td class="gt_row gt_center" headers="Common-name">shrimp</td>
+<td class="gt_row gt_right" headers="Species-prod.-(t)">79.0</td>
+<td class="gt_row gt_right" headers="Species-prop.-(%)">32.2</td>
 <td class="gt_row gt_left" headers="Included?">Y</td>
 </tr>
 <tr class="even">
-<td class="gt_row gt_right" headers="Country prod (t)">245.00</td>
+<td class="gt_row gt_right" headers="Country-prod-(t)">245.00</td>
 <td class="gt_row gt_left" headers="Country">Mozambique</td>
 <td class="gt_row gt_center" headers="Group">Scylla serrata</td>
-<td class="gt_row gt_center" headers="Common name">crabs</td>
-<td class="gt_row gt_right" headers="Species prod. (t)">30.0</td>
-<td class="gt_row gt_right" headers="Species prop. (%)">12.2</td>
+<td class="gt_row gt_center" headers="Common-name">crabs</td>
+<td class="gt_row gt_right" headers="Species-prod.-(t)">30.0</td>
+<td class="gt_row gt_right" headers="Species-prop.-(%)">12.2</td>
 <td class="gt_row gt_left" headers="Included?">Y</td>
 </tr>
 <tr class="odd">
-<td class="gt_row gt_right" headers="Country prod (t)">279.61</td>
+<td class="gt_row gt_right" headers="Country-prod-(t)">279.61</td>
 <td class="gt_row gt_left" headers="Country">South Africa</td>
 <td class="gt_row gt_center" headers="Group">Argyrosomus japonicus</td>
-<td class="gt_row gt_center" headers="Common name">meagres</td>
-<td class="gt_row gt_right" headers="Species prod. (t)">234.8</td>
-<td class="gt_row gt_right" headers="Species prop. (%)">84.0</td>
+<td class="gt_row gt_center" headers="Common-name">meagres</td>
+<td class="gt_row gt_right" headers="Species-prod.-(t)">234.8</td>
+<td class="gt_row gt_right" headers="Species-prop.-(%)">84.0</td>
 <td class="gt_row gt_left" headers="Included?"></td>
 </tr>
 <tr class="even">
-<td class="gt_row gt_right" headers="Country prod (t)">279.61</td>
+<td class="gt_row gt_right" headers="Country-prod-(t)">279.61</td>
 <td class="gt_row gt_left" headers="Country">South Africa</td>
 <td class="gt_row gt_center" headers="Group">Oncorhynchus mykiss</td>
-<td class="gt_row gt_center" headers="Common name">trout</td>
-<td class="gt_row gt_right" headers="Species prod. (t)">35.5</td>
-<td class="gt_row gt_right" headers="Species prop. (%)">12.7</td>
+<td class="gt_row gt_center" headers="Common-name">trout</td>
+<td class="gt_row gt_right" headers="Species-prod.-(t)">35.5</td>
+<td class="gt_row gt_right" headers="Species-prop.-(%)">12.7</td>
 <td class="gt_row gt_left" headers="Included?"></td>
 </tr>
 <tr class="odd">
-<td class="gt_row gt_right" headers="Country prod (t)">279.61</td>
+<td class="gt_row gt_right" headers="Country-prod-(t)">279.61</td>
 <td class="gt_row gt_left" headers="Country">South Africa</td>
 <td class="gt_row gt_center" headers="Group">Seriola lalandi</td>
-<td class="gt_row gt_center" headers="Common name">yellowtails</td>
-<td class="gt_row gt_right" headers="Species prod. (t)">9.3</td>
-<td class="gt_row gt_right" headers="Species prop. (%)">3.3</td>
+<td class="gt_row gt_center" headers="Common-name">yellowtails</td>
+<td class="gt_row gt_right" headers="Species-prod.-(t)">9.3</td>
+<td class="gt_row gt_right" headers="Species-prop.-(%)">3.3</td>
 <td class="gt_row gt_left" headers="Included?"></td>
 </tr>
 <tr class="even">
-<td class="gt_row gt_right" headers="Country prod (t)">2242.40</td>
+<td class="gt_row gt_right" headers="Country-prod-(t)">2242.40</td>
 <td class="gt_row gt_left" headers="Country">Ukraine</td>
 <td class="gt_row gt_center" headers="Group">Planiliza haematocheilus</td>
-<td class="gt_row gt_center" headers="Common name">mudskipper</td>
-<td class="gt_row gt_right" headers="Species prod. (t)">2205.9</td>
-<td class="gt_row gt_right" headers="Species prop. (%)">98.4</td>
+<td class="gt_row gt_center" headers="Common-name">mudskipper</td>
+<td class="gt_row gt_right" headers="Species-prod.-(t)">2205.9</td>
+<td class="gt_row gt_right" headers="Species-prop.-(%)">98.4</td>
 <td class="gt_row gt_left" headers="Included?"></td>
 </tr>
 <tr class="odd">
-<td class="gt_row gt_right" headers="Country prod (t)">2242.40</td>
+<td class="gt_row gt_right" headers="Country-prod-(t)">2242.40</td>
 <td class="gt_row gt_left" headers="Country">Ukraine</td>
 <td class="gt_row gt_center" headers="Group">Atherinidae</td>
-<td class="gt_row gt_center" headers="Common name">silversides</td>
-<td class="gt_row gt_right" headers="Species prod. (t)">22.4</td>
-<td class="gt_row gt_right" headers="Species prop. (%)">1.0</td>
+<td class="gt_row gt_center" headers="Common-name">silversides</td>
+<td class="gt_row gt_right" headers="Species-prod.-(t)">22.4</td>
+<td class="gt_row gt_right" headers="Species-prop.-(%)">1.0</td>
 <td class="gt_row gt_left" headers="Included?"></td>
 </tr>
 <tr class="even">
-<td class="gt_row gt_right" headers="Country prod (t)">2242.40</td>
+<td class="gt_row gt_right" headers="Country-prod-(t)">2242.40</td>
 <td class="gt_row gt_left" headers="Country">Ukraine</td>
 <td class="gt_row gt_center" headers="Group">Gobiidae</td>
-<td class="gt_row gt_center" headers="Common name">gobies</td>
-<td class="gt_row gt_right" headers="Species prod. (t)">9.4</td>
-<td class="gt_row gt_right" headers="Species prop. (%)">0.4</td>
+<td class="gt_row gt_center" headers="Common-name">gobies</td>
+<td class="gt_row gt_right" headers="Species-prod.-(t)">9.4</td>
+<td class="gt_row gt_right" headers="Species-prop.-(%)">0.4</td>
 <td class="gt_row gt_left" headers="Included?"></td>
 </tr>
 <tr class="odd">
-<td class="gt_row gt_right" headers="Country prod (t)">2242.40</td>
+<td class="gt_row gt_right" headers="Country-prod-(t)">2242.40</td>
 <td class="gt_row gt_left" headers="Country">Ukraine</td>
 <td class="gt_row gt_center" headers="Group">Mugilidae</td>
-<td class="gt_row gt_center" headers="Common name">mullets</td>
-<td class="gt_row gt_right" headers="Species prod. (t)">4.0</td>
-<td class="gt_row gt_right" headers="Species prop. (%)">0.2</td>
+<td class="gt_row gt_center" headers="Common-name">mullets</td>
+<td class="gt_row gt_right" headers="Species-prod.-(t)">4.0</td>
+<td class="gt_row gt_right" headers="Species-prop.-(%)">0.2</td>
 <td class="gt_row gt_left" headers="Included?"></td>
 </tr>
 <tr class="even">
-<td class="gt_row gt_right" headers="Country prod (t)">2242.40</td>
+<td class="gt_row gt_right" headers="Country-prod-(t)">2242.40</td>
 <td class="gt_row gt_left" headers="Country">Ukraine</td>
 <td class="gt_row gt_center" headers="Group">Palaemon adspersus</td>
-<td class="gt_row gt_center" headers="Common name">prawns</td>
-<td class="gt_row gt_right" headers="Species prod. (t)">0.7</td>
-<td class="gt_row gt_right" headers="Species prop. (%)">0.0</td>
+<td class="gt_row gt_center" headers="Common-name">prawns</td>
+<td class="gt_row gt_right" headers="Species-prod.-(t)">0.7</td>
+<td class="gt_row gt_right" headers="Species-prop.-(%)">0.0</td>
 <td class="gt_row gt_left" headers="Included?"></td>
 </tr>
 </tbody>
@@ -5954,7 +5954,7 @@ Figure 9: Percentage of each country’s total fed aquaculture production cover
 <span id="cb43-4"><a href="#cb43-4" aria-hidden="true" tabindex="-1"></a>      model_name <span class="sc">%in%</span> <span class="fu">c</span>(<span class="st">&quot;drum_croaker&quot;</span>, <span class="st">&quot;meagre&quot;</span>) <span class="sc">~</span> <span class="st">&quot;drum_croaker&quot;</span>, </span>
 <span id="cb43-5"><a href="#cb43-5" aria-hidden="true" tabindex="-1"></a>      <span class="cn">TRUE</span> <span class="sc">~</span> model_name)</span>
 <span id="cb43-6"><a href="#cb43-6" aria-hidden="true" tabindex="-1"></a>    ) <span class="sc">%&gt;%</span> </span>
-<span id="cb43-7"><a href="#cb43-7" aria-hidden="true" tabindex="-1"></a>    <span class="fu">qs_save</span>(<span class="fu">file.path</span>(prepdata_path, <span class="st">&quot;FAO_with_models.qs&quot;</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb43-7"><a href="#cb43-7" aria-hidden="true" tabindex="-1"></a>    <span class="fu">qs_save</span>(<span class="fu">here</span>(<span class="st">&quot;data/prepped_data/FAO_with_models.qs&quot;</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 </div>
 <p>The 17 manually chosen model names and a representative (typically most-commonly farmed) species for each are listed in <a href="#tbl-model-summary" class="quarto-xref">Table 2</a>.</p>
@@ -5998,20 +5998,20 @@ Table 2: Manually chosen bioenergetic model names, the groups they are intended
 </figcaption>
 <div aria-describedby="tbl-model-summary-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
 <div class="cell-output-display">
-<div id="xqlpgrubic" style="padding-left:0px;padding-right:0px;padding-top:10px;padding-bottom:10px;overflow-x:auto;overflow-y:auto;width:auto;height:auto;">
-<style>#xqlpgrubic table {
+<div id="narbkfbboi" style="padding-left:0px;padding-right:0px;padding-top:10px;padding-bottom:10px;overflow-x:auto;overflow-y:auto;width:auto;height:auto;">
+<style>#narbkfbboi table {
 font-family: system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
 -webkit-font-smoothing: antialiased;
 -moz-osx-font-smoothing: grayscale;
 }
-#xqlpgrubic thead, #xqlpgrubic tbody, #xqlpgrubic tfoot, #xqlpgrubic tr, #xqlpgrubic td, #xqlpgrubic th {
+#narbkfbboi thead, #narbkfbboi tbody, #narbkfbboi tfoot, #narbkfbboi tr, #narbkfbboi td, #narbkfbboi th {
 border-style: none;
 }
-#xqlpgrubic p {
+#narbkfbboi p {
 margin: 0;
 padding: 0;
 }
-#xqlpgrubic .gt_table {
+#narbkfbboi .gt_table {
 display: table;
 border-collapse: collapse;
 line-height: normal;
@@ -6036,11 +6036,11 @@ border-left-style: none;
 border-left-width: 2px;
 border-left-color: #D3D3D3;
 }
-#xqlpgrubic .gt_caption {
+#narbkfbboi .gt_caption {
 padding-top: 4px;
 padding-bottom: 4px;
 }
-#xqlpgrubic .gt_title {
+#narbkfbboi .gt_title {
 color: #333333;
 font-size: 125%;
 font-weight: initial;
@@ -6051,7 +6051,7 @@ padding-right: 5px;
 border-bottom-color: #FFFFFF;
 border-bottom-width: 0;
 }
-#xqlpgrubic .gt_subtitle {
+#narbkfbboi .gt_subtitle {
 color: #333333;
 font-size: 85%;
 font-weight: initial;
@@ -6062,7 +6062,7 @@ padding-right: 5px;
 border-top-color: #FFFFFF;
 border-top-width: 0;
 }
-#xqlpgrubic .gt_heading {
+#narbkfbboi .gt_heading {
 background-color: #FFFFFF;
 text-align: center;
 border-bottom-color: #FFFFFF;
@@ -6073,12 +6073,12 @@ border-right-style: none;
 border-right-width: 1px;
 border-right-color: #D3D3D3;
 }
-#xqlpgrubic .gt_bottom_border {
+#narbkfbboi .gt_bottom_border {
 border-bottom-style: solid;
 border-bottom-width: 2px;
 border-bottom-color: #D3D3D3;
 }
-#xqlpgrubic .gt_col_headings {
+#narbkfbboi .gt_col_headings {
 border-top-style: solid;
 border-top-width: 2px;
 border-top-color: #D3D3D3;
@@ -6092,7 +6092,7 @@ border-right-style: none;
 border-right-width: 1px;
 border-right-color: #D3D3D3;
 }
-#xqlpgrubic .gt_col_heading {
+#narbkfbboi .gt_col_heading {
 color: #333333;
 background-color: #FFFFFF;
 font-size: 100%;
@@ -6111,7 +6111,7 @@ padding-left: 5px;
 padding-right: 5px;
 overflow-x: hidden;
 }
-#xqlpgrubic .gt_column_spanner_outer {
+#narbkfbboi .gt_column_spanner_outer {
 color: #333333;
 background-color: #FFFFFF;
 font-size: 100%;
@@ -6122,13 +6122,13 @@ padding-bottom: 0;
 padding-left: 4px;
 padding-right: 4px;
 }
-#xqlpgrubic .gt_column_spanner_outer:first-child {
+#narbkfbboi .gt_column_spanner_outer:first-child {
 padding-left: 0;
 }
-#xqlpgrubic .gt_column_spanner_outer:last-child {
+#narbkfbboi .gt_column_spanner_outer:last-child {
 padding-right: 0;
 }
-#xqlpgrubic .gt_column_spanner {
+#narbkfbboi .gt_column_spanner {
 border-bottom-style: solid;
 border-bottom-width: 2px;
 border-bottom-color: #D3D3D3;
@@ -6139,10 +6139,10 @@ overflow-x: hidden;
 display: inline-block;
 width: 100%;
 }
-#xqlpgrubic .gt_spanner_row {
+#narbkfbboi .gt_spanner_row {
 border-bottom-style: hidden;
 }
-#xqlpgrubic .gt_group_heading {
+#narbkfbboi .gt_group_heading {
 padding-top: 8px;
 padding-bottom: 8px;
 padding-left: 5px;
@@ -6167,7 +6167,7 @@ border-right-color: #D3D3D3;
 vertical-align: middle;
 text-align: left;
 }
-#xqlpgrubic .gt_empty_group_heading {
+#narbkfbboi .gt_empty_group_heading {
 padding: 0.5px;
 color: #333333;
 background-color: #FFFFFF;
@@ -6181,13 +6181,13 @@ border-bottom-width: 2px;
 border-bottom-color: #D3D3D3;
 vertical-align: middle;
 }
-#xqlpgrubic .gt_from_md > :first-child {
+#narbkfbboi .gt_from_md > :first-child {
 margin-top: 0;
 }
-#xqlpgrubic .gt_from_md > :last-child {
+#narbkfbboi .gt_from_md > :last-child {
 margin-bottom: 0;
 }
-#xqlpgrubic .gt_row {
+#narbkfbboi .gt_row {
 padding-top: 8px;
 padding-bottom: 8px;
 padding-left: 5px;
@@ -6205,7 +6205,7 @@ border-right-color: #D3D3D3;
 vertical-align: middle;
 overflow-x: hidden;
 }
-#xqlpgrubic .gt_stub {
+#narbkfbboi .gt_stub {
 color: #333333;
 background-color: #FFFFFF;
 font-size: 100%;
@@ -6217,7 +6217,7 @@ border-right-color: #D3D3D3;
 padding-left: 5px;
 padding-right: 5px;
 }
-#xqlpgrubic .gt_stub_row_group {
+#narbkfbboi .gt_stub_row_group {
 color: #333333;
 background-color: #FFFFFF;
 font-size: 100%;
@@ -6230,13 +6230,13 @@ padding-left: 5px;
 padding-right: 5px;
 vertical-align: top;
 }
-#xqlpgrubic .gt_row_group_first td {
+#narbkfbboi .gt_row_group_first td {
 border-top-width: 2px;
 }
-#xqlpgrubic .gt_row_group_first th {
+#narbkfbboi .gt_row_group_first th {
 border-top-width: 2px;
 }
-#xqlpgrubic .gt_summary_row {
+#narbkfbboi .gt_summary_row {
 color: #333333;
 background-color: #FFFFFF;
 text-transform: inherit;
@@ -6245,14 +6245,14 @@ padding-bottom: 8px;
 padding-left: 5px;
 padding-right: 5px;
 }
-#xqlpgrubic .gt_first_summary_row {
+#narbkfbboi .gt_first_summary_row {
 border-top-style: solid;
 border-top-color: #D3D3D3;
 }
-#xqlpgrubic .gt_first_summary_row.thick {
+#narbkfbboi .gt_first_summary_row.thick {
 border-top-width: 2px;
 }
-#xqlpgrubic .gt_last_summary_row {
+#narbkfbboi .gt_last_summary_row {
 padding-top: 8px;
 padding-bottom: 8px;
 padding-left: 5px;
@@ -6261,7 +6261,7 @@ border-bottom-style: solid;
 border-bottom-width: 2px;
 border-bottom-color: #D3D3D3;
 }
-#xqlpgrubic .gt_grand_summary_row {
+#narbkfbboi .gt_grand_summary_row {
 color: #333333;
 background-color: #FFFFFF;
 text-transform: inherit;
@@ -6270,7 +6270,7 @@ padding-bottom: 8px;
 padding-left: 5px;
 padding-right: 5px;
 }
-#xqlpgrubic .gt_first_grand_summary_row {
+#narbkfbboi .gt_first_grand_summary_row {
 padding-top: 8px;
 padding-bottom: 8px;
 padding-left: 5px;
@@ -6279,7 +6279,7 @@ border-top-style: double;
 border-top-width: 6px;
 border-top-color: #D3D3D3;
 }
-#xqlpgrubic .gt_last_grand_summary_row_top {
+#narbkfbboi .gt_last_grand_summary_row_top {
 padding-top: 8px;
 padding-bottom: 8px;
 padding-left: 5px;
@@ -6288,10 +6288,10 @@ border-bottom-style: double;
 border-bottom-width: 6px;
 border-bottom-color: #D3D3D3;
 }
-#xqlpgrubic .gt_striped {
+#narbkfbboi .gt_striped {
 background-color: rgba(128, 128, 128, 0.05);
 }
-#xqlpgrubic .gt_table_body {
+#narbkfbboi .gt_table_body {
 border-top-style: solid;
 border-top-width: 2px;
 border-top-color: #D3D3D3;
@@ -6299,7 +6299,7 @@ border-bottom-style: solid;
 border-bottom-width: 2px;
 border-bottom-color: #D3D3D3;
 }
-#xqlpgrubic .gt_footnotes {
+#narbkfbboi .gt_footnotes {
 color: #333333;
 background-color: #FFFFFF;
 border-bottom-style: none;
@@ -6312,7 +6312,7 @@ border-right-style: none;
 border-right-width: 2px;
 border-right-color: #D3D3D3;
 }
-#xqlpgrubic .gt_footnote {
+#narbkfbboi .gt_footnote {
 margin: 0px;
 font-size: 90%;
 padding-top: 4px;
@@ -6320,7 +6320,7 @@ padding-bottom: 4px;
 padding-left: 5px;
 padding-right: 5px;
 }
-#xqlpgrubic .gt_sourcenotes {
+#narbkfbboi .gt_sourcenotes {
 color: #333333;
 background-color: #FFFFFF;
 border-bottom-style: none;
@@ -6333,64 +6333,64 @@ border-right-style: none;
 border-right-width: 2px;
 border-right-color: #D3D3D3;
 }
-#xqlpgrubic .gt_sourcenote {
+#narbkfbboi .gt_sourcenote {
 font-size: 90%;
 padding-top: 4px;
 padding-bottom: 4px;
 padding-left: 5px;
 padding-right: 5px;
 }
-#xqlpgrubic .gt_left {
+#narbkfbboi .gt_left {
 text-align: left;
 }
-#xqlpgrubic .gt_center {
+#narbkfbboi .gt_center {
 text-align: center;
 }
-#xqlpgrubic .gt_right {
+#narbkfbboi .gt_right {
 text-align: right;
 font-variant-numeric: tabular-nums;
 }
-#xqlpgrubic .gt_font_normal {
+#narbkfbboi .gt_font_normal {
 font-weight: normal;
 }
-#xqlpgrubic .gt_font_bold {
+#narbkfbboi .gt_font_bold {
 font-weight: bold;
 }
-#xqlpgrubic .gt_font_italic {
+#narbkfbboi .gt_font_italic {
 font-style: italic;
 }
-#xqlpgrubic .gt_super {
+#narbkfbboi .gt_super {
 font-size: 65%;
 }
-#xqlpgrubic .gt_footnote_marks {
+#narbkfbboi .gt_footnote_marks {
 font-size: 75%;
 vertical-align: 0.4em;
 position: initial;
 }
-#xqlpgrubic .gt_asterisk {
+#narbkfbboi .gt_asterisk {
 font-size: 100%;
 vertical-align: 0;
 }
-#xqlpgrubic .gt_indent_1 {
+#narbkfbboi .gt_indent_1 {
 text-indent: 5px;
 }
-#xqlpgrubic .gt_indent_2 {
+#narbkfbboi .gt_indent_2 {
 text-indent: 10px;
 }
-#xqlpgrubic .gt_indent_3 {
+#narbkfbboi .gt_indent_3 {
 text-indent: 15px;
 }
-#xqlpgrubic .gt_indent_4 {
+#narbkfbboi .gt_indent_4 {
 text-indent: 20px;
 }
-#xqlpgrubic .gt_indent_5 {
+#narbkfbboi .gt_indent_5 {
 text-indent: 25px;
 }
-#xqlpgrubic .katex-display {
+#narbkfbboi .katex-display {
 display: inline-flex !important;
 margin-bottom: 0.75em !important;
 }
-#xqlpgrubic div.Reactable > div.rt-table > div.rt-thead > div.rt-tr.rt-tr-group-header > div.rt-th-group:after {
+#narbkfbboi div.Reactable > div.rt-table > div.rt-thead > div.rt-tr.rt-tr-group-header > div.rt-th-group:after {
 height: 0px !important;
 }
 </style>
@@ -6406,111 +6406,111 @@ height: 0px !important;
 </thead>
 <tbody class="gt_table_body">
 <tr class="odd">
-<td class="gt_row gt_left" headers="Model name" style="font-family: ui-monospace, &#39;Cascadia Code&#39;, &#39;Source Code Pro&#39;, Menlo, Consolas, &#39;DejaVu Sans Mono&#39;, monospace, &#39;Apple Color Emoji&#39;, &#39;Segoe UI Emoji&#39;, &#39;Segoe UI Symbol&#39;, &#39;Noto Color Emoji&#39;">atlantic_salmon</td>
-<td class="gt_row gt_left" headers="Representative species">Atlantic salmon (<em>Salmo salar</em>)</td>
-<td class="gt_row gt_left" headers="Groups represented"><em>Salmo</em> spp and non-trout Salmoniformes</td>
+<td class="gt_row gt_left" headers="Model-name" style="font-family: ui-monospace, &#39;Cascadia Code&#39;, &#39;Source Code Pro&#39;, Menlo, Consolas, &#39;DejaVu Sans Mono&#39;, monospace, &#39;Apple Color Emoji&#39;, &#39;Segoe UI Emoji&#39;, &#39;Segoe UI Symbol&#39;, &#39;Noto Color Emoji&#39;">atlantic_salmon</td>
+<td class="gt_row gt_left" headers="Representative-species">Atlantic salmon (<em>Salmo salar</em>)</td>
+<td class="gt_row gt_left" headers="Groups-represented"><em>Salmo</em> spp and non-trout Salmoniformes</td>
 <td class="gt_row gt_left" headers="Params?">Y</td>
 </tr>
 <tr class="even">
-<td class="gt_row gt_left" headers="Model name" style="font-family: ui-monospace, &#39;Cascadia Code&#39;, &#39;Source Code Pro&#39;, Menlo, Consolas, &#39;DejaVu Sans Mono&#39;, monospace, &#39;Apple Color Emoji&#39;, &#39;Segoe UI Emoji&#39;, &#39;Segoe UI Symbol&#39;, &#39;Noto Color Emoji&#39;">whiteleg_shrimp</td>
-<td class="gt_row gt_left" headers="Representative species">Whiteleg shrimp (<em>Penaeus vannamei</em>)</td>
-<td class="gt_row gt_left" headers="Groups represented"><em>Penaeus</em> spp, <em>Metapenaeus</em> spp and <em>Metapenaeopsis</em> spp</td>
+<td class="gt_row gt_left" headers="Model-name" style="font-family: ui-monospace, &#39;Cascadia Code&#39;, &#39;Source Code Pro&#39;, Menlo, Consolas, &#39;DejaVu Sans Mono&#39;, monospace, &#39;Apple Color Emoji&#39;, &#39;Segoe UI Emoji&#39;, &#39;Segoe UI Symbol&#39;, &#39;Noto Color Emoji&#39;">whiteleg_shrimp</td>
+<td class="gt_row gt_left" headers="Representative-species">Whiteleg shrimp (<em>Penaeus vannamei</em>)</td>
+<td class="gt_row gt_left" headers="Groups-represented"><em>Penaeus</em> spp, <em>Metapenaeus</em> spp and <em>Metapenaeopsis</em> spp</td>
 <td class="gt_row gt_left" headers="Params?"></td>
 </tr>
 <tr class="odd">
-<td class="gt_row gt_left" headers="Model name" style="font-family: ui-monospace, &#39;Cascadia Code&#39;, &#39;Source Code Pro&#39;, Menlo, Consolas, &#39;DejaVu Sans Mono&#39;, monospace, &#39;Apple Color Emoji&#39;, &#39;Segoe UI Emoji&#39;, &#39;Segoe UI Symbol&#39;, &#39;Noto Color Emoji&#39;">milkfish</td>
-<td class="gt_row gt_left" headers="Representative species">Milkfish (<em>Chanos chanos</em>)</td>
-<td class="gt_row gt_left" headers="Groups represented"><em>Chanos chanos</em></td>
+<td class="gt_row gt_left" headers="Model-name" style="font-family: ui-monospace, &#39;Cascadia Code&#39;, &#39;Source Code Pro&#39;, Menlo, Consolas, &#39;DejaVu Sans Mono&#39;, monospace, &#39;Apple Color Emoji&#39;, &#39;Segoe UI Emoji&#39;, &#39;Segoe UI Symbol&#39;, &#39;Noto Color Emoji&#39;">milkfish</td>
+<td class="gt_row gt_left" headers="Representative-species">Milkfish (<em>Chanos chanos</em>)</td>
+<td class="gt_row gt_left" headers="Groups-represented"><em>Chanos chanos</em></td>
 <td class="gt_row gt_left" headers="Params?">Y</td>
 </tr>
 <tr class="even">
-<td class="gt_row gt_left" headers="Model name" style="font-family: ui-monospace, &#39;Cascadia Code&#39;, &#39;Source Code Pro&#39;, Menlo, Consolas, &#39;DejaVu Sans Mono&#39;, monospace, &#39;Apple Color Emoji&#39;, &#39;Segoe UI Emoji&#39;, &#39;Segoe UI Symbol&#39;, &#39;Noto Color Emoji&#39;">tiger_prawn</td>
-<td class="gt_row gt_left" headers="Representative species">Giant tigar prawn (<em>Penaeus monodon</em>)</td>
-<td class="gt_row gt_left" headers="Groups represented"><em>Penaeus monodon</em>, <em>Penaeus merguiensis</em></td>
+<td class="gt_row gt_left" headers="Model-name" style="font-family: ui-monospace, &#39;Cascadia Code&#39;, &#39;Source Code Pro&#39;, Menlo, Consolas, &#39;DejaVu Sans Mono&#39;, monospace, &#39;Apple Color Emoji&#39;, &#39;Segoe UI Emoji&#39;, &#39;Segoe UI Symbol&#39;, &#39;Noto Color Emoji&#39;">tiger_prawn</td>
+<td class="gt_row gt_left" headers="Representative-species">Giant tigar prawn (<em>Penaeus monodon</em>)</td>
+<td class="gt_row gt_left" headers="Groups-represented"><em>Penaeus monodon</em>, <em>Penaeus merguiensis</em></td>
 <td class="gt_row gt_left" headers="Params?"></td>
 </tr>
 <tr class="odd">
-<td class="gt_row gt_left" headers="Model name" style="font-family: ui-monospace, &#39;Cascadia Code&#39;, &#39;Source Code Pro&#39;, Menlo, Consolas, &#39;DejaVu Sans Mono&#39;, monospace, &#39;Apple Color Emoji&#39;, &#39;Segoe UI Emoji&#39;, &#39;Segoe UI Symbol&#39;, &#39;Noto Color Emoji&#39;">rainbow_trout</td>
-<td class="gt_row gt_left" headers="Representative species">Rainbow trout (<em>Oncorhynchus mykiss</em>)</td>
-<td class="gt_row gt_left" headers="Groups represented"><em>Oncorhynchus</em> spp and arctic char (<em>Salvelinus alpinus</em>)</td>
+<td class="gt_row gt_left" headers="Model-name" style="font-family: ui-monospace, &#39;Cascadia Code&#39;, &#39;Source Code Pro&#39;, Menlo, Consolas, &#39;DejaVu Sans Mono&#39;, monospace, &#39;Apple Color Emoji&#39;, &#39;Segoe UI Emoji&#39;, &#39;Segoe UI Symbol&#39;, &#39;Noto Color Emoji&#39;">rainbow_trout</td>
+<td class="gt_row gt_left" headers="Representative-species">Rainbow trout (<em>Oncorhynchus mykiss</em>)</td>
+<td class="gt_row gt_left" headers="Groups-represented"><em>Oncorhynchus</em> spp and arctic char (<em>Salvelinus alpinus</em>)</td>
 <td class="gt_row gt_left" headers="Params?"></td>
 </tr>
 <tr class="even">
-<td class="gt_row gt_left" headers="Model name" style="font-family: ui-monospace, &#39;Cascadia Code&#39;, &#39;Source Code Pro&#39;, Menlo, Consolas, &#39;DejaVu Sans Mono&#39;, monospace, &#39;Apple Color Emoji&#39;, &#39;Segoe UI Emoji&#39;, &#39;Segoe UI Symbol&#39;, &#39;Noto Color Emoji&#39;">seabream</td>
-<td class="gt_row gt_left" headers="Representative species">Gilthead seabream (<em>Sparus aurata</em>)</td>
-<td class="gt_row gt_left" headers="Groups represented"><em>Sparus</em> spp (almost entirely <em>Sparus aurata</em>), <em>Acanthopagrus</em> spp, <em>Diplodus</em> spp, <em>Pagrus</em> spp, <em>Sparidentex</em> spp</td>
+<td class="gt_row gt_left" headers="Model-name" style="font-family: ui-monospace, &#39;Cascadia Code&#39;, &#39;Source Code Pro&#39;, Menlo, Consolas, &#39;DejaVu Sans Mono&#39;, monospace, &#39;Apple Color Emoji&#39;, &#39;Segoe UI Emoji&#39;, &#39;Segoe UI Symbol&#39;, &#39;Noto Color Emoji&#39;">seabream</td>
+<td class="gt_row gt_left" headers="Representative-species">Gilthead seabream (<em>Sparus aurata</em>)</td>
+<td class="gt_row gt_left" headers="Groups-represented"><em>Sparus</em> spp (almost entirely <em>Sparus aurata</em>), <em>Acanthopagrus</em> spp, <em>Diplodus</em> spp, <em>Pagrus</em> spp, <em>Sparidentex</em> spp</td>
 <td class="gt_row gt_left" headers="Params?">Y</td>
 </tr>
 <tr class="odd">
-<td class="gt_row gt_left" headers="Model name" style="font-family: ui-monospace, &#39;Cascadia Code&#39;, &#39;Source Code Pro&#39;, Menlo, Consolas, &#39;DejaVu Sans Mono&#39;, monospace, &#39;Apple Color Emoji&#39;, &#39;Segoe UI Emoji&#39;, &#39;Segoe UI Symbol&#39;, &#39;Noto Color Emoji&#39;">drum_croaker</td>
-<td class="gt_row gt_left" headers="Representative species">Large yellow croaker (<em>Larimichthys crocea</em>)</td>
-<td class="gt_row gt_left" headers="Groups represented">Sciaenidae, including <em>Umbrina</em> spp (croakers), <em>Sciaenops</em> spp and <em>Cilus</em> spp (drums), <em>Argyrosomus</em> spp (meagres), <em>Larimichthys</em> spp, <em>Miichthys</em> spp, <em>Micropogonias</em> spp</td>
+<td class="gt_row gt_left" headers="Model-name" style="font-family: ui-monospace, &#39;Cascadia Code&#39;, &#39;Source Code Pro&#39;, Menlo, Consolas, &#39;DejaVu Sans Mono&#39;, monospace, &#39;Apple Color Emoji&#39;, &#39;Segoe UI Emoji&#39;, &#39;Segoe UI Symbol&#39;, &#39;Noto Color Emoji&#39;">drum_croaker</td>
+<td class="gt_row gt_left" headers="Representative-species">Large yellow croaker (<em>Larimichthys crocea</em>)</td>
+<td class="gt_row gt_left" headers="Groups-represented">Sciaenidae, including <em>Umbrina</em> spp (croakers), <em>Sciaenops</em> spp and <em>Cilus</em> spp (drums), <em>Argyrosomus</em> spp (meagres), <em>Larimichthys</em> spp, <em>Miichthys</em> spp, <em>Micropogonias</em> spp</td>
 <td class="gt_row gt_left" headers="Params?"></td>
 </tr>
 <tr class="even">
-<td class="gt_row gt_left" headers="Model name" style="font-family: ui-monospace, &#39;Cascadia Code&#39;, &#39;Source Code Pro&#39;, Menlo, Consolas, &#39;DejaVu Sans Mono&#39;, monospace, &#39;Apple Color Emoji&#39;, &#39;Segoe UI Emoji&#39;, &#39;Segoe UI Symbol&#39;, &#39;Noto Color Emoji&#39;">mud_crab</td>
-<td class="gt_row gt_left" headers="Representative species">Giant mud crab (<em>Scylla serrata</em>)</td>
-<td class="gt_row gt_left" headers="Groups represented"><em>Scylla</em> spp</td>
+<td class="gt_row gt_left" headers="Model-name" style="font-family: ui-monospace, &#39;Cascadia Code&#39;, &#39;Source Code Pro&#39;, Menlo, Consolas, &#39;DejaVu Sans Mono&#39;, monospace, &#39;Apple Color Emoji&#39;, &#39;Segoe UI Emoji&#39;, &#39;Segoe UI Symbol&#39;, &#39;Noto Color Emoji&#39;">mud_crab</td>
+<td class="gt_row gt_left" headers="Representative-species">Giant mud crab (<em>Scylla serrata</em>)</td>
+<td class="gt_row gt_left" headers="Groups-represented"><em>Scylla</em> spp</td>
 <td class="gt_row gt_left" headers="Params?"></td>
 </tr>
 <tr class="odd">
-<td class="gt_row gt_left" headers="Model name" style="font-family: ui-monospace, &#39;Cascadia Code&#39;, &#39;Source Code Pro&#39;, Menlo, Consolas, &#39;DejaVu Sans Mono&#39;, monospace, &#39;Apple Color Emoji&#39;, &#39;Segoe UI Emoji&#39;, &#39;Segoe UI Symbol&#39;, &#39;Noto Color Emoji&#39;">european_seabass</td>
-<td class="gt_row gt_left" headers="Representative species">European seabass (<em>Dicentrarchus labrax</em>)</td>
-<td class="gt_row gt_left" headers="Groups represented"><em>Dicentrarchus</em> spp and <em>Morone</em> spp (temperate basses)</td>
+<td class="gt_row gt_left" headers="Model-name" style="font-family: ui-monospace, &#39;Cascadia Code&#39;, &#39;Source Code Pro&#39;, Menlo, Consolas, &#39;DejaVu Sans Mono&#39;, monospace, &#39;Apple Color Emoji&#39;, &#39;Segoe UI Emoji&#39;, &#39;Segoe UI Symbol&#39;, &#39;Noto Color Emoji&#39;">european_seabass</td>
+<td class="gt_row gt_left" headers="Representative-species">European seabass (<em>Dicentrarchus labrax</em>)</td>
+<td class="gt_row gt_left" headers="Groups-represented"><em>Dicentrarchus</em> spp and <em>Morone</em> spp (temperate basses)</td>
 <td class="gt_row gt_left" headers="Params?">Y</td>
 </tr>
 <tr class="even">
-<td class="gt_row gt_left" headers="Model name" style="font-family: ui-monospace, &#39;Cascadia Code&#39;, &#39;Source Code Pro&#39;, Menlo, Consolas, &#39;DejaVu Sans Mono&#39;, monospace, &#39;Apple Color Emoji&#39;, &#39;Segoe UI Emoji&#39;, &#39;Segoe UI Symbol&#39;, &#39;Noto Color Emoji&#39;">japanese_sea_cucumber</td>
-<td class="gt_row gt_left" headers="Representative species">Japanese sea cucumber (<em>Apostichopus japonicus</em>)</td>
-<td class="gt_row gt_left" headers="Groups represented"><em>Apostichopus</em> spp</td>
+<td class="gt_row gt_left" headers="Model-name" style="font-family: ui-monospace, &#39;Cascadia Code&#39;, &#39;Source Code Pro&#39;, Menlo, Consolas, &#39;DejaVu Sans Mono&#39;, monospace, &#39;Apple Color Emoji&#39;, &#39;Segoe UI Emoji&#39;, &#39;Segoe UI Symbol&#39;, &#39;Noto Color Emoji&#39;">japanese_sea_cucumber</td>
+<td class="gt_row gt_left" headers="Representative-species">Japanese sea cucumber (<em>Apostichopus japonicus</em>)</td>
+<td class="gt_row gt_left" headers="Groups-represented"><em>Apostichopus</em> spp</td>
 <td class="gt_row gt_left" headers="Params?"></td>
 </tr>
 <tr class="odd">
-<td class="gt_row gt_left" headers="Model name" style="font-family: ui-monospace, &#39;Cascadia Code&#39;, &#39;Source Code Pro&#39;, Menlo, Consolas, &#39;DejaVu Sans Mono&#39;, monospace, &#39;Apple Color Emoji&#39;, &#39;Segoe UI Emoji&#39;, &#39;Segoe UI Symbol&#39;, &#39;Noto Color Emoji&#39;">abalone</td>
-<td class="gt_row gt_left" headers="Representative species">Japanese abalone (<em>Haliotis discus</em>)</td>
-<td class="gt_row gt_left" headers="Groups represented"><em>Haliotis</em> spp (particularly SA abalone <em>H. midae</em> and red abalone <em>Haliotis rufescens</em>)</td>
+<td class="gt_row gt_left" headers="Model-name" style="font-family: ui-monospace, &#39;Cascadia Code&#39;, &#39;Source Code Pro&#39;, Menlo, Consolas, &#39;DejaVu Sans Mono&#39;, monospace, &#39;Apple Color Emoji&#39;, &#39;Segoe UI Emoji&#39;, &#39;Segoe UI Symbol&#39;, &#39;Noto Color Emoji&#39;">abalone</td>
+<td class="gt_row gt_left" headers="Representative-species">Japanese abalone (<em>Haliotis discus</em>)</td>
+<td class="gt_row gt_left" headers="Groups-represented"><em>Haliotis</em> spp (particularly SA abalone <em>H. midae</em> and red abalone <em>Haliotis rufescens</em>)</td>
 <td class="gt_row gt_left" headers="Params?"></td>
 </tr>
 <tr class="even">
-<td class="gt_row gt_left" headers="Model name" style="font-family: ui-monospace, &#39;Cascadia Code&#39;, &#39;Source Code Pro&#39;, Menlo, Consolas, &#39;DejaVu Sans Mono&#39;, monospace, &#39;Apple Color Emoji&#39;, &#39;Segoe UI Emoji&#39;, &#39;Segoe UI Symbol&#39;, &#39;Noto Color Emoji&#39;">golden_pompano</td>
-<td class="gt_row gt_left" headers="Representative species">Golden pompano (<em>Trachinotus ovatus</em>)</td>
-<td class="gt_row gt_left" headers="Groups represented"><em>Trachinotus</em> spp</td>
+<td class="gt_row gt_left" headers="Model-name" style="font-family: ui-monospace, &#39;Cascadia Code&#39;, &#39;Source Code Pro&#39;, Menlo, Consolas, &#39;DejaVu Sans Mono&#39;, monospace, &#39;Apple Color Emoji&#39;, &#39;Segoe UI Emoji&#39;, &#39;Segoe UI Symbol&#39;, &#39;Noto Color Emoji&#39;">golden_pompano</td>
+<td class="gt_row gt_left" headers="Representative-species">Golden pompano (<em>Trachinotus ovatus</em>)</td>
+<td class="gt_row gt_left" headers="Groups-represented"><em>Trachinotus</em> spp</td>
 <td class="gt_row gt_left" headers="Params?">Y</td>
 </tr>
 <tr class="odd">
-<td class="gt_row gt_left" headers="Model name" style="font-family: ui-monospace, &#39;Cascadia Code&#39;, &#39;Source Code Pro&#39;, Menlo, Consolas, &#39;DejaVu Sans Mono&#39;, monospace, &#39;Apple Color Emoji&#39;, &#39;Segoe UI Emoji&#39;, &#39;Segoe UI Symbol&#39;, &#39;Noto Color Emoji&#39;">grouper</td>
-<td class="gt_row gt_left" headers="Representative species">Orange-spotted grouper (<em>Epinephelus coioides</em>)</td>
-<td class="gt_row gt_left" headers="Groups represented">Serranidae, mostly <em>Epinephelus</em> spp but also including <em>Cephalopholis</em> spp, <em>Chromileptes</em> spp, <em>Gracila</em> spp, <em>Plectropomus</em> spp, <em>Hyporthodus</em> spp, and <em>Mycteroperca</em> spp</td>
+<td class="gt_row gt_left" headers="Model-name" style="font-family: ui-monospace, &#39;Cascadia Code&#39;, &#39;Source Code Pro&#39;, Menlo, Consolas, &#39;DejaVu Sans Mono&#39;, monospace, &#39;Apple Color Emoji&#39;, &#39;Segoe UI Emoji&#39;, &#39;Segoe UI Symbol&#39;, &#39;Noto Color Emoji&#39;">grouper</td>
+<td class="gt_row gt_left" headers="Representative-species">Orange-spotted grouper (<em>Epinephelus coioides</em>)</td>
+<td class="gt_row gt_left" headers="Groups-represented">Serranidae, mostly <em>Epinephelus</em> spp but also including <em>Cephalopholis</em> spp, <em>Chromileptes</em> spp, <em>Gracila</em> spp, <em>Plectropomus</em> spp, <em>Hyporthodus</em> spp, and <em>Mycteroperca</em> spp</td>
 <td class="gt_row gt_left" headers="Params?"></td>
 </tr>
 <tr class="even">
-<td class="gt_row gt_left" headers="Model name" style="font-family: ui-monospace, &#39;Cascadia Code&#39;, &#39;Source Code Pro&#39;, Menlo, Consolas, &#39;DejaVu Sans Mono&#39;, monospace, &#39;Apple Color Emoji&#39;, &#39;Segoe UI Emoji&#39;, &#39;Segoe UI Symbol&#39;, &#39;Noto Color Emoji&#39;">japanese_amberjack</td>
-<td class="gt_row gt_left" headers="Representative species">Japanese amberjack (<em>Seriola quinqueradiata</em>)</td>
-<td class="gt_row gt_left" headers="Groups represented"><em>Seriola</em> spp</td>
+<td class="gt_row gt_left" headers="Model-name" style="font-family: ui-monospace, &#39;Cascadia Code&#39;, &#39;Source Code Pro&#39;, Menlo, Consolas, &#39;DejaVu Sans Mono&#39;, monospace, &#39;Apple Color Emoji&#39;, &#39;Segoe UI Emoji&#39;, &#39;Segoe UI Symbol&#39;, &#39;Noto Color Emoji&#39;">japanese_amberjack</td>
+<td class="gt_row gt_left" headers="Representative-species">Japanese amberjack (<em>Seriola quinqueradiata</em>)</td>
+<td class="gt_row gt_left" headers="Groups-represented"><em>Seriola</em> spp</td>
 <td class="gt_row gt_left" headers="Params?">Y</td>
 </tr>
 <tr class="odd">
-<td class="gt_row gt_left" headers="Model name" style="font-family: ui-monospace, &#39;Cascadia Code&#39;, &#39;Source Code Pro&#39;, Menlo, Consolas, &#39;DejaVu Sans Mono&#39;, monospace, &#39;Apple Color Emoji&#39;, &#39;Segoe UI Emoji&#39;, &#39;Segoe UI Symbol&#39;, &#39;Noto Color Emoji&#39;">asian_seabass</td>
-<td class="gt_row gt_left" headers="Representative species">Asian seabass (<em>Lateolabrax maculatus</em>)</td>
-<td class="gt_row gt_left" headers="Groups represented"><em>Lateolabrax</em> spp</td>
+<td class="gt_row gt_left" headers="Model-name" style="font-family: ui-monospace, &#39;Cascadia Code&#39;, &#39;Source Code Pro&#39;, Menlo, Consolas, &#39;DejaVu Sans Mono&#39;, monospace, &#39;Apple Color Emoji&#39;, &#39;Segoe UI Emoji&#39;, &#39;Segoe UI Symbol&#39;, &#39;Noto Color Emoji&#39;">asian_seabass</td>
+<td class="gt_row gt_left" headers="Representative-species">Asian seabass (<em>Lateolabrax maculatus</em>)</td>
+<td class="gt_row gt_left" headers="Groups-represented"><em>Lateolabrax</em> spp</td>
 <td class="gt_row gt_left" headers="Params?">Y</td>
 </tr>
 <tr class="even">
-<td class="gt_row gt_left" headers="Model name" style="font-family: ui-monospace, &#39;Cascadia Code&#39;, &#39;Source Code Pro&#39;, Menlo, Consolas, &#39;DejaVu Sans Mono&#39;, monospace, &#39;Apple Color Emoji&#39;, &#39;Segoe UI Emoji&#39;, &#39;Segoe UI Symbol&#39;, &#39;Noto Color Emoji&#39;">nile_tilapia</td>
-<td class="gt_row gt_left" headers="Representative species">Nile tilapia (<em>Oreochromis niloticus</em>)</td>
-<td class="gt_row gt_left" headers="Groups represented"><em>Oreochromis</em> spp, <em>Sarotherodon</em> spp</td>
+<td class="gt_row gt_left" headers="Model-name" style="font-family: ui-monospace, &#39;Cascadia Code&#39;, &#39;Source Code Pro&#39;, Menlo, Consolas, &#39;DejaVu Sans Mono&#39;, monospace, &#39;Apple Color Emoji&#39;, &#39;Segoe UI Emoji&#39;, &#39;Segoe UI Symbol&#39;, &#39;Noto Color Emoji&#39;">nile_tilapia</td>
+<td class="gt_row gt_left" headers="Representative-species">Nile tilapia (<em>Oreochromis niloticus</em>)</td>
+<td class="gt_row gt_left" headers="Groups-represented"><em>Oreochromis</em> spp, <em>Sarotherodon</em> spp</td>
 <td class="gt_row gt_left" headers="Params?"></td>
 </tr>
 <tr class="odd">
-<td class="gt_row gt_left" headers="Model name" style="font-family: ui-monospace, &#39;Cascadia Code&#39;, &#39;Source Code Pro&#39;, Menlo, Consolas, &#39;DejaVu Sans Mono&#39;, monospace, &#39;Apple Color Emoji&#39;, &#39;Segoe UI Emoji&#39;, &#39;Segoe UI Symbol&#39;, &#39;Noto Color Emoji&#39;">olive_flounder</td>
-<td class="gt_row gt_left" headers="Representative species">Olive flounder (<em>Paralichthys olivaceus</em>)</td>
-<td class="gt_row gt_left" headers="Groups represented">All Bothidae and Pleuronectiformes, mostly <em>Paralichthys</em> spp but also including <em>Platichthys</em> spp</td>
+<td class="gt_row gt_left" headers="Model-name" style="font-family: ui-monospace, &#39;Cascadia Code&#39;, &#39;Source Code Pro&#39;, Menlo, Consolas, &#39;DejaVu Sans Mono&#39;, monospace, &#39;Apple Color Emoji&#39;, &#39;Segoe UI Emoji&#39;, &#39;Segoe UI Symbol&#39;, &#39;Noto Color Emoji&#39;">olive_flounder</td>
+<td class="gt_row gt_left" headers="Representative-species">Olive flounder (<em>Paralichthys olivaceus</em>)</td>
+<td class="gt_row gt_left" headers="Groups-represented">All Bothidae and Pleuronectiformes, mostly <em>Paralichthys</em> spp but also including <em>Platichthys</em> spp</td>
 <td class="gt_row gt_left" headers="Params?"></td>
 </tr>
 <tr class="even">
-<td class="gt_row gt_left" headers="Model name" style="font-family: ui-monospace, &#39;Cascadia Code&#39;, &#39;Source Code Pro&#39;, Menlo, Consolas, &#39;DejaVu Sans Mono&#39;, monospace, &#39;Apple Color Emoji&#39;, &#39;Segoe UI Emoji&#39;, &#39;Segoe UI Symbol&#39;, &#39;Noto Color Emoji&#39;">tuna</td>
-<td class="gt_row gt_left" headers="Representative species">Atlantic bluefin tuna (<em>Thunnus thynnus</em>)</td>
-<td class="gt_row gt_left" headers="Groups represented"><em>Thunnus</em> spp</td>
+<td class="gt_row gt_left" headers="Model-name" style="font-family: ui-monospace, &#39;Cascadia Code&#39;, &#39;Source Code Pro&#39;, Menlo, Consolas, &#39;DejaVu Sans Mono&#39;, monospace, &#39;Apple Color Emoji&#39;, &#39;Segoe UI Emoji&#39;, &#39;Segoe UI Symbol&#39;, &#39;Noto Color Emoji&#39;">tuna</td>
+<td class="gt_row gt_left" headers="Representative-species">Atlantic bluefin tuna (<em>Thunnus thynnus</em>)</td>
+<td class="gt_row gt_left" headers="Groups-represented"><em>Thunnus</em> spp</td>
 <td class="gt_row gt_left" headers="Params?"></td>
 </tr>
 </tbody>
@@ -6533,33 +6533,32 @@ height: 0px !important;
 <span id="cb45-2"><a href="#cb45-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">model_name =</span> <span class="fu">case_when</span>(</span>
 <span id="cb45-3"><a href="#cb45-3" aria-hidden="true" tabindex="-1"></a>    model_name <span class="sc">%in%</span> <span class="fu">c</span>(<span class="st">&quot;arctic_char&quot;</span>) <span class="sc">~</span> <span class="st">&quot;rainbow_trout&quot;</span>,</span>
 <span id="cb45-4"><a href="#cb45-4" aria-hidden="true" tabindex="-1"></a>    model_name <span class="sc">%in%</span> <span class="fu">c</span>(<span class="st">&quot;banana_prawn&quot;</span>) <span class="sc">~</span> <span class="st">&quot;tiger_prawn&quot;</span>,</span>
-<span id="cb45-5"><a href="#cb45-5" aria-hidden="true" tabindex="-1"></a>    model_name <span class="sc">%in%</span> <span class="fu">c</span>(<span class="st">&quot;drum&quot;</span>, <span class="st">&quot;large_yellow_croaker&quot;</span>, <span class="st">&quot;whitemouth_croaker&quot;</span>, <span class="st">&quot;meagre&quot;</span>) <span class="sc">~</span> <span class="st">&quot;drum_croaker&quot;</span>, </span>
-<span id="cb45-6"><a href="#cb45-6" aria-hidden="true" tabindex="-1"></a>    model_name <span class="sc">%in%</span> <span class="fu">c</span>(<span class="st">&quot;red_seabream&quot;</span>, <span class="st">&quot;gilthead_seabream&quot;</span>, <span class="st">&quot;blackhead_seabream&quot;</span>) <span class="sc">~</span> <span class="st">&quot;seabream&quot;</span>, </span>
-<span id="cb45-7"><a href="#cb45-7" aria-hidden="true" tabindex="-1"></a>    <span class="cn">TRUE</span> <span class="sc">~</span> model_name</span>
-<span id="cb45-8"><a href="#cb45-8" aria-hidden="true" tabindex="-1"></a>    )</span>
-<span id="cb45-9"><a href="#cb45-9" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">%&gt;%</span></span>
-<span id="cb45-10"><a href="#cb45-10" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(model_name <span class="sc">%in%</span> coverage_manual_rank<span class="sc">$</span>model_name) </span>
-<span id="cb45-11"><a href="#cb45-11" aria-hidden="true" tabindex="-1"></a>  </span>
-<span id="cb45-12"><a href="#cb45-12" aria-hidden="true" tabindex="-1"></a>FAO_with_models_final_species <span class="ot">&lt;-</span> FAO_with_models_final <span class="sc">%&gt;%</span></span>
-<span id="cb45-13"><a href="#cb45-13" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(environment, model_name, Scientific_Name) <span class="sc">%&gt;%</span> </span>
-<span id="cb45-14"><a href="#cb45-14" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">total_value =</span> <span class="fu">sum</span>(value, <span class="at">na.rm =</span> T)) <span class="sc">%&gt;%</span> </span>
-<span id="cb45-15"><a href="#cb45-15" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ungroup</span>() <span class="sc">%&gt;%</span> </span>
-<span id="cb45-16"><a href="#cb45-16" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(environment, model_name) <span class="sc">%&gt;%</span></span>
-<span id="cb45-17"><a href="#cb45-17" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">most_common_species =</span> Scientific_Name[<span class="fu">which.max</span>(total_value)]) <span class="sc">%&gt;%</span> </span>
-<span id="cb45-18"><a href="#cb45-18" aria-hidden="true" tabindex="-1"></a>  <span class="fu">distinct</span>(environment, model_name, Scientific_Name, most_common_species) <span class="sc">%&gt;%</span> </span>
-<span id="cb45-19"><a href="#cb45-19" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(environment, model_name) <span class="sc">%&gt;%</span> </span>
-<span id="cb45-20"><a href="#cb45-20" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise</span>(</span>
-<span id="cb45-21"><a href="#cb45-21" aria-hidden="true" tabindex="-1"></a>    <span class="at">Scientific_Name =</span> <span class="fu">paste</span>(<span class="fu">sort</span>(Scientific_Name), <span class="at">collapse =</span> <span class="st">&quot;; &quot;</span>), </span>
-<span id="cb45-22"><a href="#cb45-22" aria-hidden="true" tabindex="-1"></a>    <span class="at">most_common_species =</span> <span class="fu">first</span>(most_common_species),</span>
-<span id="cb45-23"><a href="#cb45-23" aria-hidden="true" tabindex="-1"></a>    <span class="at">.groups =</span> <span class="st">&quot;drop&quot;</span></span>
-<span id="cb45-24"><a href="#cb45-24" aria-hidden="true" tabindex="-1"></a>  )</span>
-<span id="cb45-25"><a href="#cb45-25" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb45-26"><a href="#cb45-26" aria-hidden="true" tabindex="-1"></a><span class="fu">write_csv</span>(FAO_with_models_final_species, <span class="fu">file.path</span>(prepdata_path, <span class="st">&quot;FAO_with_models_final_species.csv&quot;</span>))</span>
-<span id="cb45-27"><a href="#cb45-27" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb45-28"><a href="#cb45-28" aria-hidden="true" tabindex="-1"></a>FAO_with_models_final_production <span class="ot">&lt;-</span> FAO_with_models_final <span class="sc">%&gt;%</span> </span>
-<span id="cb45-29"><a href="#cb45-29" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(<span class="sc">-</span><span class="fu">c</span>(Scientific_Name, Sci_Name_Match, group_name, country_id))</span>
-<span id="cb45-30"><a href="#cb45-30" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb45-31"><a href="#cb45-31" aria-hidden="true" tabindex="-1"></a><span class="fu">write_csv</span>(FAO_with_models_final_production, <span class="fu">file.path</span>(prepdata_path, <span class="st">&quot;FAO_with_models_final_production.csv&quot;</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb45-5"><a href="#cb45-5" aria-hidden="true" tabindex="-1"></a>    model_name <span class="sc">%in%</span> <span class="fu">c</span>(<span class="st">&quot;drum_croaker&quot;</span>, <span class="st">&quot;large_yellow_croaker&quot;</span>, <span class="st">&quot;whitemouth_croaker&quot;</span>, <span class="st">&quot;meagre&quot;</span>) <span class="sc">~</span> <span class="st">&quot;drum_croaker&quot;</span>,</span>
+<span id="cb45-6"><a href="#cb45-6" aria-hidden="true" tabindex="-1"></a>    <span class="cn">TRUE</span> <span class="sc">~</span> model_name</span>
+<span id="cb45-7"><a href="#cb45-7" aria-hidden="true" tabindex="-1"></a>    )</span>
+<span id="cb45-8"><a href="#cb45-8" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">%&gt;%</span></span>
+<span id="cb45-9"><a href="#cb45-9" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(model_name <span class="sc">%in%</span> coverage_manual_rank<span class="sc">$</span>model_name) </span>
+<span id="cb45-10"><a href="#cb45-10" aria-hidden="true" tabindex="-1"></a>  </span>
+<span id="cb45-11"><a href="#cb45-11" aria-hidden="true" tabindex="-1"></a>FAO_with_models_final_species <span class="ot">&lt;-</span> FAO_with_models_final <span class="sc">%&gt;%</span></span>
+<span id="cb45-12"><a href="#cb45-12" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(environment, model_name, Scientific_Name) <span class="sc">%&gt;%</span> </span>
+<span id="cb45-13"><a href="#cb45-13" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">total_value =</span> <span class="fu">sum</span>(value, <span class="at">na.rm =</span> T)) <span class="sc">%&gt;%</span> </span>
+<span id="cb45-14"><a href="#cb45-14" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ungroup</span>() <span class="sc">%&gt;%</span> </span>
+<span id="cb45-15"><a href="#cb45-15" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(environment, model_name) <span class="sc">%&gt;%</span></span>
+<span id="cb45-16"><a href="#cb45-16" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">most_common_species =</span> Scientific_Name[<span class="fu">which.max</span>(total_value)]) <span class="sc">%&gt;%</span> </span>
+<span id="cb45-17"><a href="#cb45-17" aria-hidden="true" tabindex="-1"></a>  <span class="fu">distinct</span>(environment, model_name, Scientific_Name, most_common_species) <span class="sc">%&gt;%</span> </span>
+<span id="cb45-18"><a href="#cb45-18" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(environment, model_name) <span class="sc">%&gt;%</span> </span>
+<span id="cb45-19"><a href="#cb45-19" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise</span>(</span>
+<span id="cb45-20"><a href="#cb45-20" aria-hidden="true" tabindex="-1"></a>    <span class="at">Scientific_Name =</span> <span class="fu">paste</span>(<span class="fu">sort</span>(Scientific_Name), <span class="at">collapse =</span> <span class="st">&quot;; &quot;</span>), </span>
+<span id="cb45-21"><a href="#cb45-21" aria-hidden="true" tabindex="-1"></a>    <span class="at">most_common_species =</span> <span class="fu">first</span>(most_common_species),</span>
+<span id="cb45-22"><a href="#cb45-22" aria-hidden="true" tabindex="-1"></a>    <span class="at">.groups =</span> <span class="st">&quot;drop&quot;</span></span>
+<span id="cb45-23"><a href="#cb45-23" aria-hidden="true" tabindex="-1"></a>  )</span>
+<span id="cb45-24"><a href="#cb45-24" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb45-25"><a href="#cb45-25" aria-hidden="true" tabindex="-1"></a><span class="fu">write_csv</span>(FAO_with_models_final_species, <span class="fu">here</span>(<span class="st">&quot;data/prepped_data/FAO_with_models_final_species.csv&quot;</span>))</span>
+<span id="cb45-26"><a href="#cb45-26" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb45-27"><a href="#cb45-27" aria-hidden="true" tabindex="-1"></a>FAO_with_models_final_production <span class="ot">&lt;-</span> FAO_with_models_final <span class="sc">%&gt;%</span> </span>
+<span id="cb45-28"><a href="#cb45-28" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(<span class="sc">-</span><span class="fu">c</span>(Scientific_Name, Sci_Name_Match, group_name, country_id))</span>
+<span id="cb45-29"><a href="#cb45-29" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb45-30"><a href="#cb45-30" aria-hidden="true" tabindex="-1"></a><span class="fu">write_csv</span>(FAO_with_models_final_production, <span class="fu">here</span>(<span class="st">&quot;data/prepped_data/FAO_with_models_final_production.csv&quot;</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 </div>
 <div style="display: flex; justify-content: space-between;">

@@ -1,0 +1,515 @@
+---
+title: "5: Run future production"
+subtitle: "FAO Climate Change Risks to Fed Mariculture"
+author: 
+  - "Tormey Reimer"
+date: last-modified
+---
+
+::: {style="display: flex; justify-content: space-between;"}
+[← Previous: Extract future temperatures](04_extracting_future_temperatures.qmd)
+
+[Next: Consolidate results →](06_consolidate_results.qmd)
+:::
+
+# Overview {#sec-overview}
+
+```{r setup}
+#| cache: false
+#| echo: false
+#| warning: false
+#| message: false
+#| output: false
+
+library(furrr)
+library(future)
+library(tidyverse)
+library(here)
+library(readxl)
+library(janitor)
+library(lhs)
+library(qs2)
+library(slider)
+library(units)
+```
+
+```{r source-scripts}
+#| cache: false
+#| echo: false
+#| warning: false
+#| message: false
+#| output: false
+#| code-summary: "Source R scripts in use"
+
+here("src", "dirs.R") %>% source()
+here("src", "model_functions.R") %>% source()
+here("src", "other_functions.R") %>% source()
+```
+
+This document runs the future production for all models across all farms for the years 2025-2099.
+
+# Species and feed parameters {#sec-species-params}
+
+```{r species-parameters}
+#| code-summary: Load species parameters
+
+species_params <- file.path(prepdata_path, "species_parameters") %>% 
+  list.files(full.names = T)
+
+model_names <- species_params %>% 
+  basename() %>% 
+  str_remove_all(".qs|species_parameters_")
+
+species_params <- map(species_params, qd_read) %>% 
+  setNames(model_names)
+```
+
+Load the feeds still stored in the raw data and store them as feed objects.
+
+```{r feed-params}
+#| code-summary: Load feed parameters and save one per model_name/feed assignment
+#| eval: false
+
+# Get raw data
+raw_feed_data <- file.path(rawdata_path, "feed_profiles_and_composition.xlsx") %>% 
+  read_excel(sheet = "feed_formulations") %>% 
+  dplyr::select(feed, ingredient, proportion)
+
+ingredients_df <- file.path(rawdata_path, "all_ingredients.xlsx") %>% 
+  read_excel(sheet = "all_ingredients") %>% 
+  dplyr::select(ingredient, protein, lipid, carb)
+
+digestibility_df <- file.path(rawdata_path, "all_ingredients.xlsx") %>% 
+  read_excel(sheet = "all_ingredients") %>% 
+  clean_names() %>% 
+  rename(
+    protein_digestibility = mean_protein_digestibility, 
+    lipid_digestibility = mean_lipid_digestibility, 
+    carb_digestibility = mean_carb_digestibility
+  ) %>% 
+  dplyr::select(ingredient, protein_digestibility, lipid_digestibility, carb_digestibility)
+
+# Combine feed and ingredient data and save as feed objects
+feeds_for_now <- unique(raw_feed_data$feed)
+feeds_for_now <- feeds_for_now[str_detect(feeds_for_now, "-")]
+for (f in feeds_for_now) {
+  feed_data <- sum_feeds(
+    format_feeds(raw_feed_data %>% filter(feed == f), ingredients_df, digestibility_df)
+    )[[1]]
+  qs_save(feed_data, file.path(prepdata_path, "feed_parameters", paste0(f, ".qs")))
+}
+```
+
+```{r load-feeds}
+#| code-summary: Load the feeds in with their model_name-country names
+
+feed_params <- file.path(prepdata_path, "feed_parameters") %>% 
+  list.files(full.names = T)
+
+feed_names <- feed_params %>% 
+  basename() %>% 
+  str_remove_all(".qs")
+
+feed_params <- map(feed_params, qs_read) %>% 
+  setNames(feed_names)
+```
+
+# Farm temperatures {#sec-farm-temperatures}
+
+The "assigned farms" table acts as a guide for the production run. It specifies which temperature timeseries to use (via farm_ID) and which species to grow there.
+
+```{r get-assigned-farms}
+
+assigned_farms <- file.path(prepdata_path, "assigned_farms.qs") %>% 
+  qs_read() %>% 
+  sf::st_drop_geometry() |> 
+  mutate(
+    model_name = case_when(
+      model_name == "tuna" & country == "Japan" ~ "tuna_full",
+      model_name == "tuna" & country != "Japan" ~ "tuna_ranch",
+      T ~ model_name
+    )
+  )
+
+farm_temp_files <- file.path(prepdata_path, "assigned_farms_alltemps") %>% 
+  list.files(full.names = T, pattern = ".qs", recursive = F)
+
+farm_temp_file_IDs <- farm_temp_files %>% 
+  basename() %>% 
+  str_remove_all(".qs|farm_") %>% 
+  as.integer()
+
+farm_temp_files <- data.frame(
+  farm_ID = farm_temp_file_IDs,
+  filename = farm_temp_files
+)
+
+assigned_farms <- assigned_farms %>% 
+  left_join(farm_temp_files, by = "farm_ID")
+
+# Any missing?
+assigned_farms %>% filter(is.na(filename))
+```
+
+```{r pair-feed-assignments}
+#| code-summary: Pair assigned farms with feed assignment data
+
+feed_assignments <- file.path(rawdata_path, "feed_profiles_and_composition.xlsx") %>% 
+  read_excel(sheet = "feed_assignments") %>% 
+  dplyr::select(model_name, country, feed_class) %>% 
+  mutate(country = case_when(country == "Reunion" ~ "Réunion", T ~ country))
+
+assigned_farms <- assigned_farms %>% 
+  left_join(feed_assignments, by = join_by(model_name, country)) %>% 
+  filter(!is.na(feed_class)) %>% 
+  mutate(feed_name = paste(model_name, feed_class, sep = "-"))
+
+# Any missing?
+assigned_farms %>% 
+  filter(is.na(feed_class))
+```
+
+# CHOOSE SUBSET for this run
+
+```{r choose-subset}
+#| code-summary: Choose the current subset of farms we're working with
+
+# Choose what subset(s) you're going to run this time
+assigned_farms <- assigned_farms %>%
+  # filter(!model_name %in% c("tuna_full", "tuna_ ranch", "whiteleg_shrimp", "atlantic_salmon", "rainbow_trout", "japanese_amberjack")) %>% 
+  filter(!is.na(filename)) %>% 
+  arrange(farm_ID)
+
+# Set the path of any files that might exclude production runs
+existing_files <- list.files(file.path(outs_path, "data", "farm_production"), recursive = T, full.names = T) %>% 
+  str_subset("testing|temp_hold|scaled", negate = T) %>% 
+  basename()
+new_files <- paste0("production_results_farmID_", fix_int(assigned_farms$farm_ID, 8), "_MC5000.qs")
+
+files_to_do <- setdiff(new_files, existing_files)
+
+assigned_farms_todo <- assigned_farms %>% 
+  filter(farm_ID %in% as.integer(str_extract(files_to_do, "(?<=farmID_)\\d+"))) |> 
+  arrange(farm_ID) %>% 
+  slice_sample(n = 1000)
+assigned_farms_todo <- split(assigned_farms_todo, assigned_farms_todo$farm_ID)
+
+sprintf("Files to do: %d", length(assigned_farms_todo))
+```
+
+Before running production, we need to establish the following per-farm parameters:
+
+* Grow times (day of start/harvest) - these will be based on 2025 temperature timeseries
+* Farm population (scaling factor) - based on 2025 temperatures and harvest sizes, and per-farm production
+
+```{r set-per-farm-parameters}
+#| code-summary: Set the grow-times and get the representative harvest size for each farm
+
+work_cores <- parallelly::availableCores() - 2
+plan(multisession, workers = work_cores)
+
+# af <- assigned_farms_todo[[1]]
+assigned_farms_todo <- future_map(
+  assigned_farms_todo,
+  function(af) {
+    sp <- species_params[[af$model_name]]
+    fp <- feed_params[[af$feed_name]]
+    gd <- sp[["gd"]] %>% as.integer()
+
+    # Get the base temperatures for this farm
+    temp_2025 <- af$filename %>% 
+      qs_read() %>% 
+      filter(year(date) == 2025) %>% 
+      mutate(doy = as.integer(format(date, "%j")))
+
+    # Repeat the base year (2025) to set growing conditions
+    temp_2025 <- rbind(
+      temp_2025,
+      temp_2025 %>% mutate(doy = doy + 365),
+      temp_2025 %>% mutate(doy = doy + 730)
+    )
+
+    doys <- get_growing_window(
+      temperatures = temp_2025,
+      grow_days = gd,
+      species_params = sp
+      ) %>% 
+      slice_head(n = 1)
+
+    # Narrow down the temperature timeseries to only the growing days
+    temp_base <- temp_2025 %>% 
+      filter(doy >= doys$start & doy <= doys$end) %>% 
+      pull(sst)
+
+    # Grow a representative individual fish with this timeseries
+    rep_ind <- fish_growth(
+      species_params = sp, 
+      water_temp = temp_base, 
+      feed_params = fp, 
+      times = c(t_start = doys$start, t_end = doys$end, dt = 1L), 
+      init_weight = sp[["meanW"]], 
+      ingmax = sp[["meanImax"]], 
+      output_vars = c("weight")
+    )
+    rep_ind <- unname(rep_ind[nrow(rep_ind), 2]) # get harvest weight (g)
+
+    # Get scaling factor from harvest weight (g) and per-farm production (t)
+    pop <- (af$prod_perfarm * 10^6)/rep_ind
+
+    # At the end, give the start and end days, the individual harvest size, and the final population (scaling factor)
+    af %>% 
+      mutate(
+        start_doy = doys$start,
+        end_doy = doys$end,
+        harvest_size = rep_ind,
+        final_pop = pop
+      )
+  },
+  .progress = T,
+  .options = furrr_options(seed = TRUE)
+)
+
+plan(sequential)
+```
+
+```{r check-2025}
+#| code-summary: Check that the 2025 (per-farm) parameters make sense - for troubleshooting
+#| eval: false
+
+assigned_farms_df <- bind_rows(assigned_farms_todo) %>% 
+  filter(farm_ID != 00008994) |> 
+  filter(model_name == "tuna_ranch")
+
+ggplot(assigned_farms_df, aes(
+    x = start_doy, 
+    # y = after_stat(ncount)*100, 
+    fill = country, colour = country
+  )) +
+  geom_histogram(alpha = 0.5, position = "identity") +
+  # scale_colour_brewer(palette = "Set1") +
+  # scale_fill_brewer(palette = "Set1") +
+  prettyplot() +
+  facet_wrap(~country, scales = "free") +
+  labs(title = "Start DOY")
+
+ggplot(assigned_farms_df, aes(
+    x = harvest_size, 
+    # y = after_stat(ncount)*100, 
+    fill = country, colour = country
+  )) +
+  geom_histogram(alpha = 0.5, position = "identity") +
+  # scale_colour_brewer(palette = "Set1") +
+  # scale_fill_brewer(palette = "Set1") +
+  prettyplot() +
+  facet_wrap(~country, scales = "free") +
+  labs(title = "Representative farm harvest size")
+
+ggplot(assigned_farms_df, aes(
+    x = final_pop, 
+    # y = after_stat(ncount)*100, 
+    fill = country, colour = country
+  )) +
+  geom_histogram(alpha = 0.5, position = "identity") +
+  # scale_colour_brewer(palette = "Set1") +
+  # scale_fill_brewer(palette = "Set1") +
+  prettyplot() +
+  facet_wrap(~country, scales = "free") +
+  labs(title = "Farm population (scaling factor)")
+```
+
+# Run production
+
+There are several important metrics to get out of this process. At each farm and in each year, we need to show:
+
+1. The total biomass produced (we're not adjusting the farm scaling factor/population for now)
+2. The total feed provided/consumed by the fish (`feed_prov`). `ing_act` is also outputted in case post-hoc changes need to be made to the feeding efficiency parameter.
+3. Some metabolic parameters - these aren't completely necessary, more of an explanatory variable for the previous two outputs.
+
+```{r prep-production}
+#| code-summary: Prep for the main production and save the outputs at each farm
+
+# These are the variables that will be reported from the growth model at the fish level (mean across the farm +- SD)
+# "days" is always included in the output variables
+output_vars <- c("weight", "dw", "rel_feeding", "food_prov", "ing_act", "anab", "catab", "total_excr", "metab")
+# These are the variables that will be scaled up to give farm-level responses
+scaled_vars <- NULL # c("weight", "dw", "ing_act", "total_excr", "food_prov")
+
+harvest_years <- 2025:2099      # Leave this - all harvest years are included in the same file per farms
+
+farm_IDs <- map(assigned_farms_todo, function(af) {af$farm_ID}) |> unlist() |> unname()
+prod_files <- file.path(outs_path, "data", "farm_production", "new_local", paste0("production_results_farmID_", fix_int(farm_IDs, 8), "_MC5000.qs"))
+```
+
+```{r check-farm-growth}
+#| code-summary: Check that the parameters are suitable for the full farm growth (2025 only)
+#| eval: false
+
+samp <- sample(1:length(assigned_farms_todo), 1)
+af <- assigned_farms_todo[[samp]]
+
+sp <- species_params[[af$model_name]]
+fp <- feed_params[[af$feed_name]]
+gd <- sp[["gd"]] %>% as.integer()
+
+# Get all temperatures at this farm
+temps_all <- af$filename %>% 
+  qs_read() %>% 
+  mutate(
+    doy = as.integer(format(date, "%j")),
+    year = year(date)
+  ) %>% 
+  dplyr::select(-date)
+
+# Fill in 2024 to reconcile multi-year growing periods
+temps_all <- rbind(
+  temps_all %>% filter(year == 2025) %>% mutate(year = 2023),
+  temps_all %>% filter(year == 2025) %>% mutate(year = 2024),
+  temps_all
+)
+
+# Get correct growtimes
+grow_times <- c(
+  t_start = af$start_doy,
+  t_end = af$end_doy,
+  dt = 1L
+)
+
+# Filter to actual growing window for each harvest year
+# The previous year is added so that the harvest happens IN the year specified
+# yr <- 2025
+temps_all <- map(
+  harvest_years,
+  function(yr) {
+    if (grow_times[["t_end"]] > 730) {
+      temp <- temps_all %>% filter(year %in% c(yr, yr-1, yr-2))
+      temp$doy <- 1:nrow(temp)
+    } else if (grow_times[["t_end"]] > 365) {
+      temp <- temps_all %>% filter(year %in% c(yr, yr-1))
+      temp$doy <- 1:nrow(temp)
+    } else {
+      temp <- temps_all %>% filter(year == yr)
+    }
+    temp %>% 
+      filter(doy >= grow_times[["t_start"]] & doy <= grow_times[["t_end"]]) %>% 
+      mutate(act_year = year, year  = yr)
+  }
+) %>% 
+  setNames(harvest_years)
+
+# Generate the population (scaling factor)
+pop <- generate_pop(harvest_n = af$final_pop, mort = sp[["mortmyt"]], times = grow_times)
+
+check_farm_growth_inputs(
+  species_params = sp, 
+  feed_params = fp, 
+  water_temp = temps_all[[1]]$sst, 
+  times = grow_times,
+  N_pop = pop, 
+  use_MC_population = T, 
+  MC_pop = 5000,
+  output_vars = output_vars,
+  scaled_vars = scaled_vars
+)
+```
+
+``` {r run-production}
+#| code-summary: Run the main production and save the outputs at each farm
+
+work_cores <- 10 # parallelly::availableCores() - 2
+plan(multisession, workers = work_cores)
+
+# af <- assigned_farms_todo[[18]]
+# fnm <- prod_files[18]
+future_walk2(
+  assigned_farms_todo,
+  prod_files,
+  function(af, fnm) {
+    sp <- species_params[[af$model_name]]
+    fp <- feed_params[[af$feed_name]]
+    gd <- sp[["gd"]] %>% as.integer()
+
+    # Get all temperatures at this farm
+    temps_all <- af$filename %>% 
+      qs_read() %>% 
+      mutate(
+        doy = as.integer(format(date, "%j")),
+        year = year(date)
+      ) %>% 
+      dplyr::select(-date)
+
+    # Fill in 2024 and 2023 to reconcile multi-year growing periods
+    temps_all <- rbind(
+      temps_all %>% filter(year == 2025) %>% mutate(year = 2023),
+      temps_all %>% filter(year == 2025) %>% mutate(year = 2024),
+      temps_all
+    )
+
+    # Get correct growtimes
+    grow_times <- c(
+      t_start = af$start_doy,
+      t_end = af$end_doy,
+      dt = 1L
+    )
+
+    # Filter to actual growing window for each harvest year
+    # The previous year is added so that the harvest happens IN the year specified
+    # yr <- 2025
+    temps_all <- map(
+      harvest_years,
+      function(yr) {
+        if (grow_times[["t_end"]] > 730) {
+          temp <- temps_all %>% filter(year %in% c(yr, yr-1, yr-2))
+          temp$doy <- 1:nrow(temp)
+        } else if (grow_times[["t_end"]] > 365) {
+          temp <- temps_all %>% filter(year %in% c(yr, yr-1))
+          temp$doy <- 1:nrow(temp)
+        } else {
+          temp <- temps_all %>% filter(year == yr)
+        }
+        temp %>% 
+          filter(doy >= grow_times[["t_start"]] & doy <= grow_times[["t_end"]]) %>% 
+          mutate(act_year = year, year  = yr)
+      }
+    ) %>% 
+      setNames(harvest_years)
+
+    # Generate the population (scaling factor)
+    pop <- generate_pop(harvest_n = af$final_pop, mort = sp[["mortmyt"]], times = grow_times)
+
+    # Run the full production
+    # temps <- temps_all[[1]]
+    # yr <- harvest_years[1]
+    fg <- map2(
+      temps_all,
+      harvest_years,
+      function(temps, yr) {
+        farm_growth(
+          species_params = sp, 
+          feed_params = fp, 
+          water_temp = temps$sst, 
+          times = grow_times,
+          N_pop = pop, 
+          use_MC_population = T, 
+          MC_pop = 5000,
+          output_vars = output_vars,
+          scaled_vars = scaled_vars
+        )
+      }#,
+      #.progress = T
+    )
+
+    qs2::qs_save(fg, fnm)
+
+  },
+  .options = furrr_options(seed = TRUE),
+  .progress = T
+)
+
+plan(sequential)
+```
+
+::: {style="display: flex; justify-content: space-between;"}
+[← Previous: Extract future temperatures](04_extracting_future_temperatures.qmd)
+
+[Next: Consolidate results →](06_consolidate_results.qmd)
+:::

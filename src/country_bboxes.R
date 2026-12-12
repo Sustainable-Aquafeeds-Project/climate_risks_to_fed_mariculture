@@ -17,12 +17,6 @@
 # ANTIMERIDIAN
 # For countries that straddle 180 deg (RUS, FJI, NZL, ...) xmax is allowed to exceed 180 rather than wrapping, e.g. Fiji is 173.61 -> 182.76. This keeps the box a real interval, which is what st_crop()/coord_sf() need; it is also why you should not assume xmax <= 180 anywhere downstream.
 #
-# EDITING
-# These are hand-tweakable on purpose. Change a number, add a field, add a country; nothing here is derived at load time. Extra fields are free:
-#   country_bbox_data$LBN$display_name <- "Lebanon"
-#   country_bbox_data$LBN$rank         <- 3
-# or just edit the list entry in place below.
-#
 # NOTE: `bbox()` will mask sp::bbox() / raster::bbox() if you use those.
 # ---------------------------------------------------------------------------
 
@@ -171,7 +165,7 @@ shift_for_bbox <- function(x, iso3, union = FALSE, tol = 1e-3, which = c("bbox",
       sf::st_geometry(x) |> sf::st_buffer(tol) |> sf::st_union() |> sf::st_buffer(-tol)
     )
   }
-  x
+  x %>% sf::st_make_valid()
 }
 
 #' Label anchor point(s) as an sf data frame
@@ -334,4 +328,20 @@ save_map <- function(p, filename, panel_width = 5, dpi = 300, ...) {
 
   ggsave(filename, p2, width = w, height = h, dpi = dpi, ...)
   invisible(c(width = w, height = h))
+}
+
+crop_across_180 <- function(r, xlim, ylim, snap = "out") {
+  # nothing to do if the window is all <= 180, or the raster is already 0-360
+  if (xlim[2] <= 180 || terra::xmax(r) > 180) {
+    return(terra::crop(r, terra::ext(c(xlim, ylim)), snap = snap))
+  }
+
+  west <- terra::crop(r, terra::ext(xlim[1], 180, ylim[1], ylim[2]), snap = "out")
+  east <- terra::crop(r, terra::ext(-180, xlim[2] - 360, ylim[1], ylim[2]), snap = "out") |>
+    terra::shift(dx = 360)
+
+  out <- terra::merge(west, east)
+  names(out) <- names(r)
+  if (terra::has.time(r)) terra::time(out) <- terra::time(r)
+  out
 }

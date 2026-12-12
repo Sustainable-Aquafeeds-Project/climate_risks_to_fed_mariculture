@@ -10,9 +10,6 @@ library(fuzzyjoin)
 
 bigdata_path <- if (str_detect(here(), "mnt/rdsi")) {"/mnt/rdsi/raw_data"} else {"D:/raw_data"}
 
-# here("src", "dirs.R") %>% source()
-# here("src", "other_functions.R") %>% source()
-
 # Get aquaculture quantity in tonnes live weight
 quantity <- file.path(bigdata_path, "fao/Aquaculture_2025.1.0/Aquaculture_Quantity.csv") %>% 
   read.csv() %>% 

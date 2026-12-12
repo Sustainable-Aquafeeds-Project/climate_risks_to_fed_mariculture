@@ -1,5 +1,5 @@
 ---
-title: "5.2: Consolidate results"
+title: "6: Consolidate results"
 subtitle: "FAO Climate Change Risks to Fed Mariculture"
 author: 
   - "Tormey Reimer"
@@ -7,9 +7,9 @@ date: last-modified
 ---
 
 ::: {style="display: flex; justify-content: space-between;"}
-[← Previous: Run production](05_01_run_production.qmd)
+[← Previous: Run production](05_run_production.qmd)
 
-[Next: Exploring production →](06_explore_production.qmd)
+[Next: Habitat suitability →](07_habitat_suitability.qmd)
 :::
 
 # Overview {#sec-overview}
@@ -59,7 +59,7 @@ production_files <- prod_path %>%
   str_subset("scaled", negate = T)
 farms_done <- as.integer(str_extract(basename(production_files), "(?<=farmID_)\\d+")) %>% unique()
 
-# here("src", "check_production_files.R") %>% source(echo = T)
+here("src", "check_production_files.R") %>% source(echo = T)
 ```
 
 And display how many farms are present/missing.
@@ -224,10 +224,11 @@ decisions <- file.path(outs_path, "production_check_high_error_files_decisions.x
 
 to_excl <- decisions %>% filter(Conclusion == "Exclude")
 assigned_farms_ls <- assigned_farms %>% 
+  arrange(country, model_name) %>% 
   group_by(country, model_name) %>% 
   group_split()
 
-# afn <- assigned_farms_ls[[2]]
+# afn <- assigned_farms_ls[[55]]
 assigned_farms_final <- map_dfr(
   assigned_farms_ls,
   function(afn) {
@@ -248,7 +249,7 @@ assigned_farms_final <- map_dfr(
 )
 
 # Add the geometry column back to the new list of assigned farms
-assigned_farms_old <- file.path(prepdata_path, "assigned_farms.qs") %>% 
+assigned_farms <- file.path(prepdata_path, "assigned_farms.qs") %>% 
   qs_read() %>% 
   mutate(
     model_name = case_when(
@@ -259,18 +260,17 @@ assigned_farms_old <- file.path(prepdata_path, "assigned_farms.qs") %>%
   ) %>% 
   left_join(feed_assignments, by = join_by(model_name, country))
   
-assigned_farms <- assigned_farms_old %>% 
-  filter(farm_ID %in% assigned_farms_final$farm_ID) 
+assigned_farms <- assigned_farms %>% 
+  filter(farm_ID %in% assigned_farms_final$farm_ID)
 
 col_geom <- sf::st_geometry(assigned_farms)
-assigned_farms <- assigned_farms %>% 
+assigned_farms_final <- assigned_farms %>% 
   sf::st_drop_geometry() %>% 
   rows_update(assigned_farms_final, by = "farm_ID") %>% 
   # st_drop_geometry() strips the sf class, so restore it along with the geometry
   sf::st_set_geometry(col_geom)
 
-assigned_farms_final <- assigned_farms
-rm(assigned_farms, assigned_farms_old)
+rm(assigned_farms)
 
 qs_save(assigned_farms_final, file.path(prepdata_path, "assigned_farms_final.qs"))
 ```
@@ -289,8 +289,13 @@ assigned_farms_final_ls <- assigned_farms_final %>%
   mutate(
     filename = file.path(outs_path, "data", "farm_production", "MC500", paste0("production_results_farmID_", fix_int(farm_ID, 8), "_MC500.qs")), 
     exists = file.exists(filename)
-  ) %>% 
-  filter(exists) %>% 
+  )
+  
+# Check that all files exist
+assigned_farms_final_ls %>% 
+  filter(!exists)
+
+assigned_farms_final_ls <- assigned_farms_final_ls %>% 
   group_by(farm_ID) %>% 
   group_split()
 
@@ -300,7 +305,7 @@ plan(multisession, workers = parallelly::availableCores() - 2)
 future_walk(
   assigned_farms_final_ls,
   function(af) {
-    # Load consolidated (unscaled) data
+    # Load unscaled data
     consolidated_data <- qs_read(af$filename)
 
     # Get the representative individual weight (g)
@@ -349,6 +354,14 @@ plan(sequential)
 
 ```{r show-data-waiting}
 #| code-summary: "Show which production files are done and still waiting"
+#| eval: false
+
+assigned_farms_final <- file.path(prepdata_path, "assigned_farms_final.qs") %>% qs_read()
+
+scaled_production_files <- file.path(outs_path, "data", "farm_production", "MC500", "scaled") %>% 
+  list.files(full.names = T, pattern = ".qs") %>% 
+  str_subset(paste0(fix_int(assigned_farms_final$farm_ID, 8), collapse = "|"))
+farms_done <- as.integer(str_extract(basename(scaled_production_files), "(?<=farmID_)\\d+")) %>% unique()
 
 assigned_farms_final %>% 
   mutate(done = case_when(farm_ID %in% farms_done ~ T, T ~ F)) %>% 
@@ -364,7 +377,7 @@ assigned_farms_final %>%
 ```{r consolidate-data}
 #| code-summary: "Consolidate farm production data into data per region and per species"
 
-# First modify the `production_files` list so that the SCALED files take precedent over their older counterparts
+# First get all the SCALED files
 scaled_production_files <- file.path(outs_path, "data", "farm_production", "MC500", "scaled") %>% 
   list.files(full.names = T, pattern = ".qs") %>% 
   str_subset(paste0(fix_int(assigned_farms_final$farm_ID, 8), collapse = "|"))
@@ -375,8 +388,7 @@ dir.create(cons_path, showWarnings = F)
 
 cons_fnms <- assigned_farms_final %>% 
   distinct(ISO3_Code, model_name) %>% 
-  mutate(fname = file.path(cons_path, str_glue("{ISO3_Code}_{model_name}.qs"))) %>% 
-  filter(!file.exists(fname))
+  mutate(fname = file.path(cons_path, str_glue("{ISO3_Code}_{model_name}.qs"))) #%>% filter(!file.exists(fname))
 
 work_cores <- parallelly::availableCores() - 2
 plan(multisession, workers = work_cores)
@@ -394,7 +406,7 @@ walk(
 
       # fn <- files[1]
       # id <- fids[1]
-      df      <- map2_dfr(
+      df <- map2_dfr(
         files, fids,
         function(fn, id) {
           bm <- qs_read(fn) %>% 
@@ -440,7 +452,7 @@ plan(sequential)
 ```
 
 ::: {style="display: flex; justify-content: space-between;"}
-[← Previous: Run production](05_01_run_production.qmd)
+[← Previous: Run production](05_run_production.qmd)
 
-[Next: Exploring production →](06_explore_production.qmd)
+[Next: Habitat suitability →](07_habitat_suitability.qmd)
 :::

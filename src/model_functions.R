@@ -825,6 +825,51 @@ consolidate_farm <- function(full_results) {
 }
 
 
+#' Combine consolidated results from several chunks of individuals
+#'
+#' Pools a list of \code{consolidate_farm()} outputs, each computed on a
+#' separate chunk of individuals, into a single consolidated result equivalent
+#' to running \code{consolidate_farm()} on all individuals at once. Means are
+#' combined as a size-weighted average; standard deviations are pooled using the
+#' within- and between-chunk sums of squares with an \code{N - 1} denominator,
+#' matching \code{matrixStats::colSds()}.
+#'
+#' @param chunk_results List of outputs from \code{consolidate_farm()}.
+#' @param chunk_sizes   Integer vector. Number of individuals in each chunk.
+#'
+#' @return Named list with elements \code{days} and \code{stats}, in the same
+#'   structure as \code{consolidate_farm()}.
+combine_consolidated <- function(chunk_results, chunk_sizes) {
+
+  if (length(chunk_results) == 1) return(chunk_results[[1]])
+
+  days      <- chunk_results[[1]][["days"]]
+  var_names <- names(chunk_results[[1]][["stats"]])
+  N         <- sum(chunk_sizes)
+
+  stats <- lapply(var_names, function(nm) {
+    means <- sapply(chunk_results, function(cr) cr[["stats"]][[nm]][, 1])
+    sds   <- sapply(chunk_results, function(cr) cr[["stats"]][[nm]][, 2])
+    if (is.null(dim(means))) {
+      means <- matrix(means, nrow = 1)
+      sds   <- matrix(sds,   nrow = 1)
+    }
+    # A chunk of one individual has SD NA but contributes zero within-chunk SS
+    sds[, chunk_sizes == 1] <- 0
+
+    pooled_mean <- as.vector(means %*% chunk_sizes) / N
+    ss_within   <- as.vector(sds^2 %*% (chunk_sizes - 1))
+    ss_between  <- as.vector((means - pooled_mean)^2 %*% chunk_sizes)
+    pooled_sd   <- sqrt((ss_within + ss_between) / (N - 1))
+
+    unname(cbind(pooled_mean, pooled_sd))
+  }) %>%
+    setNames(var_names)
+
+  list(days = days, stats = stats)
+}
+
+
 #' Scale population-level farm outputs by the stocking/mortality trajectory
 #'
 #' Takes the output of \code{consolidate_farm()} and multiplies a defined set of
@@ -1174,13 +1219,24 @@ farm_growth <- function(
   output_vars = NULL,
   scaled_vars = c("weight", "dw", "P_excr", "L_excr", "C_excr", "P_uneat", "L_uneat", "C_uneat", "ing_act", "total_excr", "total_uneat", "O2", "NH4", "food_prov", "nitrogen_excr", "nitrogen_uneat", "carbon_excr", "carbon_uneat", "total_carbon", "total_nitrogen")
 ) {
-  # NULL output_vars defers to farm_growth_full()'s own default (all variables)
-  if (is.null(output_vars)) {
-    full_results <- farm_growth_full(species_params, feed_params, water_temp, times, use_MC_population, MC_pop)
-  } else {
-    full_results <- farm_growth_full(species_params, feed_params, water_temp, times, use_MC_population, MC_pop, output_vars = output_vars)
-  }
-  consolidated  <- consolidate_farm(full_results)
+  # Simulate individuals in chunks so that the full MC_pop x n_days matrices
+  # are never held in memory at once; each chunk is consolidated immediately
+  # and the chunk summaries are pooled afterwards.
+  chunk_size  <- 250
+  n_indiv     <- if (use_MC_population) MC_pop else 1
+  chunk_sizes <- rep(chunk_size, n_indiv %/% chunk_size)
+  if (n_indiv %% chunk_size > 0) chunk_sizes <- c(chunk_sizes, n_indiv %% chunk_size)
+
+  chunk_results <- lapply(chunk_sizes, function(n_chunk) {
+    # NULL output_vars defers to farm_growth_full()'s own default (all variables)
+    if (is.null(output_vars)) {
+      full_results <- farm_growth_full(species_params, feed_params, water_temp, times, use_MC_population, n_chunk)
+    } else {
+      full_results <- farm_growth_full(species_params, feed_params, water_temp, times, use_MC_population, n_chunk, output_vars = output_vars)
+    }
+    consolidate_farm(full_results)
+  })
+  consolidated <- combine_consolidated(chunk_results, chunk_sizes)
 
   if (!is.null(scaled_vars)) {
     scaled      <- scale_farm_population(consolidated, N_pop, scaled_vars = scaled_vars)
@@ -1408,4 +1464,32 @@ get_metabolism <- function(water_temp, species_params, feed_params, rep_size) {
   catab      <- species_params['epsO2'] * species_params['k0'] * T_response * (rep_size^species_params['n']) * species_params['omega']
 
   anab - catab
+}
+
+# get_metabolism() is scalar (uses if()/min()), so it is evaluated once per unique temperature (rounded to `digits`) and the results are looked up for every cell/day, rather than calling it per cell. The overfeeding draw in food_prov_rate() is made deterministic for this application by setting overFdelta = 0, so rnorm() returns overFmean exactly.
+get_metabolism_r <- function(temp_stack, species_params, feed_params, digits = 2) {
+  species_params["overFdelta"] <- 0
+
+  temp_vec <- as.vector(terra::values(temp_stack))
+  ok       <- is.finite(temp_vec)
+
+  temp_round  <- round(temp_vec[ok], digits)
+  temp_unique <- sort(unique(temp_round))
+  mr_unique   <- vapply(
+    temp_unique,
+    function(tt) unname(get_metabolism(
+      water_temp     = tt,
+      species_params = species_params,
+      feed_params    = feed_params,
+      rep_size       = species_params[["CS"]]
+    )),
+    numeric(1)
+  )
+
+  full     <- rep(NA_real_, length(temp_vec))
+  full[ok] <- mr_unique[match(temp_round, temp_unique)]
+
+  r <- terra::setValues(temp_stack, matrix(full, nrow = terra::ncell(temp_stack), ncol = terra::nlyr(temp_stack)))
+  names(r) <- names(temp_stack)
+  r
 }
