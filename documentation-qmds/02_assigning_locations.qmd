@@ -47,7 +47,9 @@ library(ggnewscale)
 #| output: false
 #| code-summary: "Source R scripts in use"
 
-here("src", "dirs.R") %>% source()
+bigdata_path <- if (str_detect(here(), "mnt/rdsi")) {"/mnt/rdsi/raw_data"} else {"D:/raw_data"}
+
+# here("src", "dirs.R") %>% source()
 here("src", "other_functions.R") %>% source()
 here("src", "mapping_vars.R") %>% source()
 ```
@@ -56,7 +58,7 @@ This document imports data from @clawson_mapping_2022 on known and modelled mari
 
 - The data from @clawson_mapping_2022 is from 2017 and was based on contemporary aquaculture production data, which has increased significantly since then (and possibly changed in relative species production). New aquaculture locations will not be estimated to accomodate for this - instead, each location will likely produce more than is intended. This is because the aim of this study is to examine change in production/feed demand with climate change, not accurately predict current production.
 - There are some gaps acknowledged by @clawson_mapping_2022, particularly surrounding China's production locations.
-- There is a possibility that any particular country/FAO fishing region will not have enough farms or farms of a specified type to accomodate all of that country's production. In this case, we will use habitat suitability (temperature range) to place additional farms within that country's EEZ.
+- There is a possibility that any particular country/FAO fishing region will not have enough farms or farms of a specified type to accomodate all of that country's production. In this case, we will use habitat suitability (temperature range) to place additional farms close to the country's coast.
 
 This is the overall process followed when assigning farms:
 
@@ -93,14 +95,16 @@ flowchart TD
   Done1[Collate all assignments together] --> Done[Done! fa:fa-trophy]
 ```
 
-# Get data {#sec-get-data}
+# Get mapped locations data {#sec-get-data}
 
 The mapped mariculture locations are from @clawson_mapping_2022. The raw CSV was cleaned up and paired with FAO fishing regions in `data-prep-scripts/mariculture-locations.R`.
 
 ```{r location-data}
-#| code-summary: "Get mariculture locations data"
+#| code-summary: "Get mariculture locations data, filter out non-fed locations"
 
-aqua_locs <- here("data/raw_data/mariculture_locations_FAO_codes.qs") %>% qs_read()
+aqua_locs_raw <- here("data/raw_data/mariculture_locations_FAO_codes.qs") %>% 
+  qs_read() %>% 
+  filter(species_group != "Unfed or algae fed bivalve molluscs")
 ```
 
 ```{r fig-locs}
@@ -110,7 +114,7 @@ aqua_locs <- here("data/raw_data/mariculture_locations_FAO_codes.qs") %>% qs_rea
 
 p_bigmap_robinson +
   geom_sf(
-    data = aqua_locs %>% st_transform(crs = crs_robin), 
+    data = aqua_locs_raw %>% st_transform(crs = crs_robin), 
     aes(color = species_group, geometry = geometry), 
     size = 2
   ) +
@@ -120,15 +124,118 @@ p_bigmap_robinson +
   rm_x_axis() + rm_y_axis()
 ```
 
+Because of the resolution of the temperature rasters we have, temperature assignment for some mapped locations is not going to be possible. We're going to exclude these now so they're out of the way before the assignment process.
+
+```{r check-temperatures-possible}
+
+# Attempt to extract the cell numbers directly underneath assigned farms
+temp_raster <- file.path(bigdata_path, "ESGF/EC-Earth3P-HR/corrected_rasts") %>% 
+  list.files(full.names = T) %>% 
+  sort() %>% head(1) %>% 
+  rast()
+mapped_locs <- vect(aqua_locs_raw)
+
+mapped_cells <- terra::extract(temp_raster, mapped_locs, cells = T, ID = F) %>% 
+  rename(focal_cell = cell)
+mapped_cells$farm_ID <- mapped_locs$farm_ID
+
+simple_assigned <- mapped_cells %>% 
+  filter(!is.na(focal_mean))
+
+# Look at the 4 surrounding cells of each missing cell to try and find a viable temperature
+still_missing_1 <- mapped_cells %>% filter(!farm_ID %in% simple_assigned$farm_ID)
+
+neighbours_4 <- terra::adjacent(temp_raster, cells = still_missing_1$focal_cell, directions = 4)
+neighbours_4 <- split(neighbours_4, row(neighbours_4)) |> unname()
+
+still_missing_1 <- still_missing_1 %>% 
+  mutate(neighbours_4 = neighbours_4, new_cells = NA)
+
+still_missing_1 <- still_missing_1 %>%
+  mutate(
+    new_cells = lapply(neighbours_4, function(nb) {
+      cells <- unlist(nb)
+      temps <- terra::extract(temp_raster, cells)
+      if (any(!is.na(temps$focal_mean))) cells else NA
+    })
+  )
+
+assigned_4 <- still_missing_1 %>% 
+  filter(!is.na(new_cells))
+
+# Look at the 8 surrounding cells of each missing cell to try and find a viable temperature
+still_missing_2 <- mapped_cells %>% filter(!farm_ID %in% c(simple_assigned$farm_ID, assigned_4$farm_ID))
+
+neighbours_8 <- terra::adjacent(temp_raster, cells = still_missing_2$focal_cell, directions = 8)
+neighbours_8 <- split(neighbours_8, row(neighbours_8)) |> unname()
+
+still_missing_2 <- still_missing_2 %>% 
+  mutate(neighbours_8 = neighbours_8)
+
+still_missing_2 <- still_missing_2 %>%
+  mutate(
+    new_cells = lapply(neighbours_8, function(nb) {
+      cells <- unlist(nb)
+      temps <- terra::extract(temp_raster, cells)
+      if (any(!is.na(temps$focal_mean))) cells else NA
+    })
+  )
+
+assigned_8 <- still_missing_2 %>% 
+  filter(!is.na(new_cells))
+
+message(sprintf("%i of %i mapped farm IDs can have a temperature extracted via simple cell assignment (%0.1f%%).", nrow(simple_assigned), nrow(mapped_cells), 100*nrow(simple_assigned)/nrow(mapped_cells)))
+message(sprintf("%i of %i remaining farm IDs can have a temperature extracted from the 4 cardinal directions around them (%0.1f%%).", nrow(assigned_4), nrow(still_missing_1), 100*nrow(assigned_4)/nrow(still_missing_1)))
+message(sprintf("%i of %i remaining farm IDs can have a temperature extracted from the 8 directions around them (%0.1f%%).", nrow(assigned_8), nrow(still_missing_2), 100*nrow(assigned_8)/nrow(still_missing_2)))
+
+# Let's try with that selection
+aqua_locs <- aqua_locs_raw %>%
+  filter(
+    farm_ID %in% c(simple_assigned$farm_ID, assigned_4$farm_ID, assigned_8$farm_ID)
+  )
+```
+
+```{r farm-cell-extraction}
+#| code-summary: Assign cell(s) to each farm and create a lookup table for future temperature extraction
+#| eval: false
+
+# Let's expand the search
+still_missing_3 <- still_missing_2 %>% 
+  filter(is.na(new_cells))
+
+still_missing_3 <- still_missing_3 %>% 
+  mutate(
+    new_cells = lapply(neighbours_4, function(nb) {
+      nb_all <- terra::adjacent(temp_raster, cells = nb, directions = 8) %>% as.vector() %>% unique()
+      nb_all <- terra::adjacent(temp_raster, cells = nb_all, directions = 4) %>% as.vector() %>% unique()
+      temps <- terra::extract(temp_raster, nb_all)
+      if (any(!is.na(temps$focal_mean))) nb_all else NA
+    })
+  )
+
+assigned_exp <- still_missing_3 %>% 
+  filter(!is.na(new_cells)) 
+
+message(sprintf("%i of %i remaining farm IDs have cells from the expanded cell radius around extracted (%0.1f%%).", 
+  nrow(assigned_exp), 
+  nrow(still_missing_3), 
+  100*nrow(assigned_exp)/nrow(still_missing_3))
+)
+
+message(sprintf("There are %i farm_IDs still remaining.", still_missing_3 %>% filter(is.na(new_cells)) %>% nrow()))
+```
+
+# Get production data {#sec-prod-data}
+
 ```{r production-data}
 #| code-summary: "Get prepared production data - already filtered by assigned model names"
 
-FAO_aqua <- file.path(prepdata_path, "FAO_with_models_final_production.csv") %>% 
+FAO_aqua <- here("data/prepped_data/FAO_with_models_final_production.csv") %>% 
     read.csv() %>% 
     mutate(across(where(is.character), str_trim))
 
 # Get FAO fishing region code keys and add to production data
-FAO_code_key <- file.path(prepdata_path, "FAO_code_key.csv") %>% 
+FAO_code_key <- here("data/raw_data/FAO_code_key.csv") %>% 
     read.csv() %>% dplyr::select(-X)
 FAO_aqua <- FAO_aqua %>% 
     left_join(FAO_code_key, by = c("fao_fishing_area" = "NAME_EN"))
@@ -143,20 +250,15 @@ FAO_aqua <- FAO_aqua %>%
 FAO_aqua <- FAO_aqua %>% 
   mutate(
       location_group = case_when(
-          model_name %in% c("tuna") ~ "Bluefin tuna",
+          model_name %in% c("tuna", "tuna_ranch", "tuna_full") ~ "Bluefin tuna",
           model_name %in% c("rainbow_trout", "atlantic_salmon") ~ "Salmonidae fish",
           model_name %in% c("whiteleg_shrimp", "tiger_prawn") ~ "Shrimps and prawns",
           model_name %in% c("mud_crab") ~ "Non-shrimp crustaceans",
-          model_name %in% c("japanese_sea_cucumber", "abalone") ~ "Unfed or algae fed bivalve molluscs",
           TRUE ~ "General marine fish",
       )
   ) %>% 
   dplyr::select(-c(fao_fishing_area, species_name, environment)) %>% 
-  filter(location_group != "Unfed or algae fed bivalve molluscs")
-
-
-FAO_aqua <- FAO_aqua %>% filter(!ISO3_Code %in% c("BIH", "SVN")) # Somehow some 99% landlocked countries made it in here
-FAO_aqua <- FAO_aqua %>% filter(!ISO3_Code %in% c("NLD"))
+  filter(!ISO3_Code %in% c("BIH", "SVN", "NLD")) # Some 99% landlocked countries made it in here
 
 head(FAO_aqua)
 ```
@@ -213,7 +315,7 @@ FAO_aqua_means <- FAO_aqua %>%
 
 FAO_aqua_means <- FAO_aqua_means %>% 
   mutate(location_group = case_when(
-    model_name == "tuna" ~ "Bluefin tuna",
+    model_name %in% c("tuna", "tuna_ranch", "tuna_full") ~ "Bluefin tuna",
     model_name == "mud_crab" ~ "Non-shrimp crustaceans",
     model_name %in% c("whiteleg_shrimp", "tiger_prawn") ~ "Shrimps and prawns",
     model_name %in% c("atlantic_salmon", "rainbow_trout") ~ "Salmonidae fish",
@@ -233,7 +335,7 @@ countries_fix <- left_join(
     FAO_aqua_means %>% distinct(ISO3_Code, country), 
     aqua_locs %>% st_drop_geometry() %>% distinct(ISO3_Code, country),
     by = "ISO3_Code"
-) %>% 
+  ) %>% 
     mutate(country = case_when(
         is.na(country.x) ~ country.y, 
         is.na(country.y) ~ country.x, 
@@ -338,31 +440,6 @@ cat("\nRegions where only cell temperatures are required for assignment: ", farm
 cat("\nRegions where both farm and cell temperatures are required for assignment: ", farms_required %>% filter(farm_temps_needed & cell_temps_needed) %>% nrow())
 ```
 
-After running the `05_extracting_future_temperatures.qmd` script, it turned out that 5 mapped Norwegian farms assigned to salmon were unable to get temperatures. Since there are 920 total Norwegian farms, I'm just going to exclude these farms, effectively distributing their prodution across the remaining 915 farms.
-
-```{r blank-norway-farms}
-#| code-summary: "Remove blank norway farms"
-
-to_exclude_norway <- c("87416","87479","87520","87521","87525", "88018")
-
-aqua_locs <- aqua_locs %>% 
-  filter(!farm_ID %in% to_exclude_norway)
-
-norway_blanks <- farms_required %>% 
-  filter(ISO3_Code == "NOR") %>% 
-  mutate(
-    n_farms = n_farms - length(to_exclude_norway),
-    total_farms_required = total_farms_required - length(to_exclude_norway)
-  ) %>% 
-  dplyr::select(ISO3_Code, n_farms, total_farms_required)
-
-farms_required <- rows_update(
-  farms_required, 
-  norway_blanks, 
-  by = c("ISO3_Code")
-)
-```
-
 The `farms_required` dataframe is split into four groups up front so that the assignment method for every region is clear before any assignment begins. A single `assigned_farms` dataframe accumulates results across all four groups; each group checks this dataframe first and excludes any already-assigned mapped farms from its working copy of `aqua_locs`.
 
 ```{r split-farms-required}
@@ -386,7 +463,7 @@ assigned_farms <- NULL
 
 ## Group 1: Simple assignments {#sec-group-1}
 
-In some regions, the number of mapped farms is appropriate for the single `model_name` that needs to be assigned. These are the easiest to assign and it is done without looking at any temperatures.
+In some regions, the number of mapped farms is appropriate for the single `model_name` that needs to be assigned. These are the easiest to assign and it is done without looking at any temperatures. 
 
 ```{r assign-group-1}
 #| code-summary: "Assign farms to groups where simple one-to-one assignment is sufficient"
@@ -413,16 +490,16 @@ for (i in 1:nrow(farms_required_1)) {
 
 ## Group 2: Mapped assignments {#sec-group-2}
 
-In some regions, there are more than enough farms to assign to all the `model_names` required but some additional decisions need to be made based on farm temperatures. Farm temperatures are extracted from a "mean year" created by `data-prep-scripts\historical-sst.R`.
+In some regions, there are more than enough farms to assign to all the `model_names` required but some additional decisions need to be made based on farm temperatures. Farm temperatures are extracted from a "mean year" created by [data-prep-scripts/historical-sst.R](../data-prep-scripts/historical-sst.R).
 
 ```{r temperature-extraction-function}
 #| cache: false
 #| code-summary: "Define a function that will extract a meanyear of temperatures from any location"
 
-farm_temp_path <- file.path(prepdata_path, "mapped_farms_meanyear")
+farm_temp_path <- here("data/intermediates/mapped_farms_meanyear")
 dir.create(farm_temp_path, recursive = T, showWarnings = F)
 
-global_raster_files <- file.path(prepdata_path, "analysed-SST-MUR25-v4.2_meanyear") %>% 
+global_raster_files <- here("data/prepped_data/analysed-SST-MUR25-v4.2_meanyear") %>% 
   list.files(full.names = T) %>% 
   sort()
   
@@ -432,7 +509,7 @@ names(global_raster_stack) <- paste0("DOY_", 1:length(global_raster_files))
 # The actual temperature extraction function extract_point_location_temperature() has been moved to other_functions.R
 ```
 
-This next chunk gets the typical mean year of temperatures for each farm location from a "typical year" constructed from the years 2017 - 2023 (see [historical-sst.R](../data-prep-scripts/historical-sst.R) for details). The process for each farm is as follows:
+This next chunk gets the typical mean year of temperatures for each farm location from a "typical year" constructed from the years 2015-2024 (see [historical-sst.R](../data-prep-scripts/historical-sst.R) for details). The process for each farm is as follows:
 
 1. Try to extract a temperature vector from the exact farm location point. This was usually successful, however sometimes the temperature vector would come back as all-`NA` (the data has no temporal gaps but there are some spatial gaps).
 2. In this case, temperature vectors are extracted from the 8 surrounding cells (up to 0.25 degrees away in all directions) and a mean is taken.
@@ -472,70 +549,20 @@ for (i in 1:nrow(combined)) {
 }
 ```
 
-After the extraction process, some farms failed to get any temperature data from the rasters (they were probably too far up rivers so were considered "inland"). However, there are only a few of them and they're in countries where there are already plenty of farms (2 in Chile, 1 in Croatia, 1 in Ireland), so these problem farms are simply excluded.
-
-```{r exclude-blank-farms}
-#| code-summary: Find blank farms and deal with them
-
-# # Check for blank farms
-# temp_check <- farm_temp_path %>% 
-#   list.files(full.names = T, recursive = T) %>% 
-#   map_dfr(function(fnm) {
-#     data.frame(
-#       farm_ID = fnm %>% basename() %>% str_split_i(pattern = "_", 3) %>% str_remove(".qs") %>% as.integer(),
-#       blank = qd_read(fnm) %>% pull(sst) %>% is.na() %>% any()
-#     )
-#   },
-#   .progress = T
-# ) %>% 
-#   filter(blank)
-
-# # Limit to mapped locations
-# blank_farms <- temp_check %>% pull(farm_ID)
-
-blank_farms <- c(85774, 85775, 84446, 87250) # shortcut
-
-# Show where the farms are
-bf_region <- aqua_locs %>% 
-  st_drop_geometry() %>% 
-  filter(farm_ID %in% blank_farms) %>% 
-  distinct(country, F_CODE, species_group, farm_ID)
-
-farms_required_blank <- farms_required %>% 
-  inner_join(bf_region, by = c("country", "F_CODE", "location_group" = "species_group")) %>% 
-  dplyr::select(-c(model_names, farm_temps_needed, cell_temps_needed, farm_ID)) %>% 
-  group_by(country, F_CODE, location_group, total_farms_required, n_farms) %>% 
-  reframe(farms_removed = n()) %>% 
-  mutate(
-    original_farms_required = total_farms_required,
-    total_farms_required = total_farms_required - farms_removed
-  )
-
-farms_required_blank
-
-# There are two different situations here. One is Chile/Croatia: all farms need to be used, but there are blank farms. We simply remove them - per-farm production will increase slightly, but that's ok. In the other two cases, the farms can safely be removed without adjusting the number of farms required.
-
-# Remove the blank farms from the possible pool
-aqua_locs <- aqua_locs %>% 
-  filter(!farm_ID %in% blank_farms)
-
-# Also adjust the farms required (all these blank farms are in places included in farms_required_2)
-farms_required_2 <- rows_update(
-  farms_required_2, 
-  farms_required_blank %>% dplyr::select(-c(farms_removed, original_farms_required)), 
-  by = c("country", "F_CODE", "location_group")
-)
-```
-
 ```{r assign-models-function}
 #| code-summary: "Function to optimise location assignment based on the number of days spent within each model's ideal ranges"
 
 assign_models <- function(ideal_days_df, n_required) {  
   model_cols   <- names(n_required)
-  loc_ids      <- ideal_days_df$farm_ID
   n_loc        <- nrow(ideal_days_df)
   n_models     <- length(model_cols)
   n_vars       <- n_loc * n_models
+
+  if ("farm_ID" %in% colnames(ideal_days_df)) {
+    loc_ids      <- ideal_days_df$farm_ID
+  } else {
+    loc_ids      <- ideal_days_df$cell_ID
+  }
   
   # Extract values matrix internally for indexing convenience
   val_mat <- ideal_days_df %>% dplyr::select(all_of(model_cols)) %>% as.matrix()
@@ -584,15 +611,23 @@ assign_models <- function(ideal_days_df, n_required) {
   x_mat    <- matrix(result$solution, nrow = n_loc, ncol = n_models, dimnames = list(loc_ids, model_cols))
   assigned <- which(x_mat == 1, arr.ind = TRUE)
   
-  data.frame(
-    farm_ID    = loc_ids[assigned[, 1]],
-    model_name = model_cols[assigned[, 2]],
-    row.names = NULL
-  )
+  if ("farm_ID" %in% colnames(ideal_days_df)) {
+    data.frame(
+      farm_ID    = loc_ids[assigned[, 1]],
+      model_name = model_cols[assigned[, 2]],
+      row.names = NULL
+    )
+  } else {
+    data.frame(
+      cell_ID    = loc_ids[assigned[, 1]],
+      model_name = model_cols[assigned[, 2]],
+      row.names = NULL
+    )
+  }
 }
 ```
 
-"Temperature suitability" here refers only to a species' feeding response. If a species' relative feeding response is >0.5 then a temperature is considered suitable for that species. It's a pretty broad definition of suitability.
+"Temperature suitability" here refers only to a species' feeding response. If a species' relative feeding response is >0.5 in a given location on a given day then that day is considered suitable for that species. It's a pretty broad definition of suitability.
 
 ```{r ideal-model-temperatures}
 #| code-summary: Get the ideal temperature ranges for each model
@@ -611,18 +646,19 @@ ideal_temperatures <- unique(FAO_aqua_means$model_name) %>%
   sort() %>% 
   map_dfr(function(mn) {
     xl <- read_excel(
-      file.path(rawdata_path, "parameters_species.xlsx"),
+      here("data/raw_data/parameters_species.xlsx"),
       sheet = mn,
       n_max = 28
       ) %>% 
       clean_names()
     
-    fc <- data.frame(temp = seq(-5, 45, 0.25))
+    fc <- data.frame(temp = seq(-5, 45, 0.1))
     fc$feed_intake <- sapply(
       X = fc$temp, 
       FUN = feeding_rate, 
       Toa = as.numeric(xl$value[xl$used_in_script == "Toa"]),
-      Tma = as.numeric(xl$value[xl$used_in_script == "Tma"])
+      Tma = as.numeric(xl$value[xl$used_in_script == "Tma"]),
+      betac = as.numeric(xl$value[xl$used_in_script == "betac"])
     )
 
     data.frame(
@@ -722,7 +758,7 @@ for (i in 1:nrow(farms_required_2)) {
 
 qs_save(
   assigned_farms,
-  file.path(data_path, "intermediates", "assigned_farms_2.qs")
+  here("data/intermediates/assigned_farms_2.qs")
 )
 ```
 
@@ -731,7 +767,7 @@ qs_save(
 This group has no farms available to assign. We will need to create new farms within the correct region and within a reasonable temperature area. Farms should:
 
 * Be within 0.5° of the coast (~55 km at the equator)
-* Be at least 0.25 degrees away from each other (accomplished by resolution)
+* Be at least 0.25 degrees away from other farms assigned to the same model (accomplished by resolution)
 * Have temperatures available from the data
 * Be within the preferred temperature ranges for their model_names
 
@@ -740,31 +776,44 @@ This group has no farms available to assign. We will need to create new farms wi
 
 old_s2 <- sf_use_s2(FALSE)
 
-land_hires <- ne_countries(scale = 10, returnclass = "sf") %>%
-  st_geometry() %>%
-  st_transform(crs = 4326) %>%
-  st_make_valid() %>%
+coast_files <- file.path(bigdata_path, "openstreetmaps_land_polygons/iso3_polys_coastal_50km") %>% 
+  list.files(full.names = T)
+geoms <- map(coast_files, \(f) st_geometry(qs_read(f))) # crs = 4326
+coastal_zone <- do.call(c, geoms) |>
+  st_make_valid() |>
   st_union()
 
-coastal_buffer <- st_buffer(land_hires, dist = 0.5) %>% 
-  st_make_valid()
-
-EEZ_by_FAO_full <- file.path(prepdata_path, "EEZ_data_with_FAO_regions.qs") %>%
+EEZ_by_FAO_full <- here("data/prepped_data/EEZ_data_with_FAO_regions.qs") %>%
   qd_read() %>%
   st_transform(crs = 4326) %>%
-  st_make_valid() 
+  st_make_valid()
   
 EEZ_by_FAO <- EEZ_by_FAO_full %>%
-  st_intersection(coastal_buffer)
+  st_intersection(coastal_zone)
 
 sf_use_s2(old_s2)
+```
+
+```{r cell-id-function}
+#| code-summary: "Define a function that will use lat/lon and model_name to assign a unique farm ID to extracted cells."
+
+model_name_levels <- c("asian_seabass", "atlantic_salmon", "drum_croaker", "european_seabass", "golden_pompano", "grouper", "japanese_amberjack", "milkfish", "mud_crab", "nile_tilapia", "olive_flounder", "rainbow_trout", "seabream", "tiger_prawn", "tuna", "tuna_full", "tuna_ranch", "whiteleg_shrimp")
+
+cell_id_unique <- function(cell, model) {
+  model_id <- match(model, model_name_levels)
+  as.integer(model_id * 1e6 + cell) # The mapped farms cap out at 95443
+}
+
+decode_id <- function(id) {
+  tibble(species = model_name_levels[id %/% 1e6], cell = id %% 1e7)
+}
 ```
 
 ```{r assign-farms-3}
 #| code-summary: Assign farms based on suitable habitat
 
 assigned_farms <- qs_read(
-  file.path(data_path, "intermediates", "assigned_farms_2.qs")
+  here("data/intermediates/assigned_farms_2.qs")
 ) %>% 
   st_make_valid()
 
@@ -809,6 +858,7 @@ for (i in 1:nrow(farms_required_3)) {
     filter(ISO3_Code == this_country & F_CODE == this_fao_reg) %>%
     st_make_valid()
 
+  # In case you want to check visually...
   # land <- ne_countries(scale = "large", returnclass = "sf") %>%
   #   filter(iso_a3 == this_country)
   # ggplot(this_EEZ) + geom_sf(fill = "steelblue") + geom_sf(data = land) + coord_sf()
@@ -820,7 +870,7 @@ for (i in 1:nrow(farms_required_3)) {
     cells = TRUE
   ) %>%
     relocate(cell, .after = ID) %>%
-    rename(farm_ID = cell) %>%
+    rename(cell_ID = cell) %>%
     dplyr::select(-ID) %>%
     pivot_longer(
       cols = contains("DOY"),
@@ -828,9 +878,9 @@ for (i in 1:nrow(farms_required_3)) {
       values_to = "sst"
     )
 
-  # Filter out farm_IDs with missing values
+  # Filter out cell_IDs with missing values
   temps <- temps %>%
-    group_by(farm_ID) %>%
+    group_by(cell_ID) %>%
     filter(!any(is.na(sst))) %>%
     ungroup()
 
@@ -839,14 +889,13 @@ for (i in 1:nrow(farms_required_3)) {
     cross_join(ideal_temperatures %>% filter(model_name %in% FAO_aqua_means_3$model_name)) %>%
     summarise(
       ideal_days = sum(sst >= min & sst <= max),
-      .by = c(farm_ID, model_name)
+      .by = c(cell_ID, model_name)
     ) %>%
     pivot_wider(names_from = model_name, values_from = ideal_days)
 
-  # Remove cells already assigned in a previous iteration (same country/FAO
-  # region but different location_group) so no two farms share a cell.
+  # Remove cells already assigned in a previous iteration (same country/FAO region but different location_group) so no two farms share a cell.
   ideal_days <- ideal_days %>%
-    filter(!farm_ID %in% assigned_cells)
+    filter(!cell_ID %in% assigned_cells)
 
   # Assign farms
   result <- assign_models(
@@ -855,24 +904,25 @@ for (i in 1:nrow(farms_required_3)) {
   )
   
   # Record the newly assigned cell numbers so subsequent iterations skip them
-  assigned_cells <- c(assigned_cells, result$farm_ID)
+  assigned_cells <- c(assigned_cells, result$cell_ID)
 
   # Re-extract the assigned locations and give them new unique farm_IDs
   locs <- global_raster_stack %>%
-    terra::xyFromCell(result$farm_ID) %>%
+    terra::xyFromCell(result$cell_ID) %>%
     as.data.frame() %>%
     st_as_sf(coords = c("x", "y"), crs = st_crs(global_raster_stack))
 
   result_3 <- cbind(result, locs) %>%
     mutate(
-      farm_ID    = max(assigned_farms$farm_ID, 0L) + row_number(),
-      ISO3_Code  = this_country,
-      country    = this_country_2,
+      farm_ID       = cell_id_unique(cell_ID, model_name),
+      ISO3_Code     = this_country,
+      country       = this_country_2,
       species_group = this_loc_grp,
-      F_CODE     = this_fao_reg,
-      source     = "extracted",
-      prod_perfarm = NA
+      F_CODE        = this_fao_reg,
+      source        = "extracted",
+      prod_perfarm  = NA
     ) %>% 
+    dplyr::select(-cell_ID) %>% 
     st_as_sf() %>% 
     st_transform(crs = crs(assigned_farms)) %>% 
     st_make_valid()
@@ -882,7 +932,7 @@ for (i in 1:nrow(farms_required_3)) {
 
 qs_save(
   assigned_farms,
-  file.path(data_path, "intermediates", "assigned_farms_3.qs")
+  here("data/intermediates/assigned_farms_3.qs")
 )
 ```
 
@@ -894,7 +944,7 @@ There are only a few regions left for the final assignment.
 #| code-summary: "Assign farms using both mapped and habitat-extracted locations"
 
 assigned_farms <- qs_read(
-  file.path(data_path, "intermediates", "assigned_farms_3.qs")
+  here("data/intermediates/assigned_farms_3.qs")
 )
 
 for (i in 1:nrow(farms_required_4)) {
@@ -935,7 +985,7 @@ for (i in 1:nrow(farms_required_4)) {
     group_by(farm_ID) %>%
     group_split()
 
-  # Get temperatures for mapped farms (already done?)
+  # Get temperatures for mapped farms (already done)
   fnames <- list.files(farm_temp_path, full.names = T, recursive = T) %>%
     str_subset(paste(fix_int(bind_rows(aqua_locs_4)$farm_ID, 8), collapse = "|"))
 
@@ -964,7 +1014,7 @@ for (i in 1:nrow(farms_required_4)) {
     cells = TRUE
   ) %>%
     relocate(cell, .after = ID) %>%
-    rename(farm_ID = cell) %>%
+    rename(cell_ID = cell) %>%
     dplyr::select(-ID) %>%
     pivot_longer(
       cols = contains("DOY"),
@@ -972,9 +1022,9 @@ for (i in 1:nrow(farms_required_4)) {
       values_to = "sst"
     )
 
-  # Filter out farm_IDs with missing values (data is all or nothing)
+  # Filter out cell_IDs with missing values (data is all or nothing)
   temps <- temps %>%
-    group_by(farm_ID) %>%
+    group_by(cell_ID) %>%
     filter(!any(is.na(sst))) %>%
     ungroup()
 
@@ -983,16 +1033,18 @@ for (i in 1:nrow(farms_required_4)) {
     cross_join(ideal_temperatures %>% filter(model_name %in% FAO_aqua_means_4$model_name)) %>%
     summarise(
       ideal_days = sum(sst >= min & sst <= max),
-      .by = c(farm_ID, model_name)
+      .by = c(cell_ID, model_name)
     ) %>%
     pivot_wider(names_from = model_name, values_from = ideal_days)
 
   # Combine mapped/extracted farms AND make adjustment - if a mapped farm is suitable, it should be preferred over an extracted farm (artificially boost the ideal days)
-  ideal_days <- rbind(ideal_days_1, ideal_days_2)
-  ideal_days <- ideal_days %>%
+  ideal_days <- rbind(
+    ideal_days_1, 
+    ideal_days_2 %>% rename(farm_ID = cell_ID) # This isn't the final farm_ID
+  ) %>%
     mutate(across(-farm_ID, ~ if_else(farm_ID %in% ideal_days_1$farm_ID & . > 60, as.integer(. * 1.5), .)))
 
-  # Assign farms - this method is much more likely to generate new farms than assign existing ones
+  # Assign farms
   result <- assign_models(
     ideal_days_df = ideal_days,
     n_required = n_required
@@ -1012,13 +1064,13 @@ for (i in 1:nrow(farms_required_4)) {
     filter(farm_ID %in% extracted_ids) %>%
     cbind(locs_extracted) %>%
     mutate(
-      farm_ID      = max(assigned_farms$farm_ID, 0L) + row_number(),
-      ISO3_Code    = this_country,
-      country      = this_country_2,
+      farm_ID       = cell_id_unique(farm_ID, model_name),
+      ISO3_Code     = this_country,
+      country       = this_country_2,
       species_group = this_loc_grp,
-      F_CODE       = this_fao_reg,
-      source       = "extracted",
-      prod_perfarm = NA
+      F_CODE        = this_fao_reg,
+      source        = "extracted",
+      prod_perfarm  = NA
     ) %>% 
       st_as_sf() %>% 
       st_transform(crs = crs(assigned_farms))
@@ -1040,23 +1092,20 @@ for (i in 1:nrow(farms_required_4)) {
 
 qs_save(
   assigned_farms,
-  file.path(data_path, "intermediates", "assigned_farms_4.qs")
+  here("data/intermediates/assigned_farms_4.qs")
 )
-
-# ggplot(assigned_farms %>% filter(source == "extracted")) +
-#   geom_sf(aes(geometry = geometry, colour = model_name))
 ```
 
 # Clean up data {#sec-clean-up}
 
-Extracted farms are placed at the centre of a 0.25° SST cell. When a country's EEZ is smaller than a cell (e.g. Singapore), no cell centre falls inside the polygon, `terra::extract()` falls back to the cells the polygon touches, and the resulting cell centres can sit just outside the EEZ. Any extracted farm outside its own country/FAO-region polygon is moved to the nearest point inside that polygon. Extracted `farm_ID`s are assigned sequentially, so they are not stable between runs - this check must never rely on hardcoded IDs.
+Extracted farms are placed at the centre of a 0.25° SST cell. When a country's EEZ is smaller than a cell (e.g. Singapore), no cell centre falls inside the polygon, `terra::extract()` falls back to the cells the polygon touches, and the resulting cell centres can sit just outside the EEZ. Any extracted farm outside its own country/FAO-region polygon is moved to the nearest point inside that polygon.
 
 ```{r snap-extracted-farms}
 #| code-summary: Move any extracted farms that fall outside their EEZ/FAO polygon to the nearest point inside it
 #| message: false
 
 assigned_farms <- qs_read(
-  file.path(data_path, "intermediates", "assigned_farms_4.qs")
+  here("data/intermediates/assigned_farms_4.qs")
 )
 
 old_s2 <- sf_use_s2(FALSE)
@@ -1129,15 +1178,15 @@ assigned_farms <- assigned_farms %>%
   mutate(prod_perfarm = value/n_farms) %>%
   st_as_sf()
 
-qs_save(assigned_farms, file.path(prepdata_path, "assigned_farms.qs"))
+qs_save(assigned_farms, here("data/prepped_data/assigned_farms.qs"))
 ```
 
 After assigning all farms, we save the relevant meanyear temperature data in a format that's easier to access than a bunch of individual files.
 
 ```{r meanyear-extracted-farms}
-#| code-summary: Save the meanyear temperatures for all assigned farms in the correct place
+#| code-summary: Save the meanyear temperatures for all assigned farms
 
-assigned_farms <- qs_read(file.path(prepdata_path, "assigned_farms.qs"))
+assigned_farms <- qs_read(here("data/prepped_data/assigned_farms.qs"))
 
 # assigned_farms_mapped <- assigned_farms %>% filter(source == "mapped")
 # assigned_farms_extracted <- assigned_farms %>% filter(source == "extracted")
@@ -1153,26 +1202,19 @@ mapped_farms_files <- farm_temp_path %>%
   str_subset(paste0(fix_int(mapped_farms, 8), collapse = "|"))
 
 # Copy them over
-needed_files <- file.path(prepdata_path, "assigned_farms_meanyear", basename(mapped_farms_files))
+needed_files <- here("data/prepped_data/assigned_farms_meanyear", basename(mapped_farms_files))
 file.copy(
   from = mapped_farms_files,
   to = needed_files,
   overwrite = T
 ) %>% all()
 
-# Check if there are any files that aren't supposed to be there and delete them
-existing_files <- file.path(prepdata_path, "assigned_farms_meanyear") %>% 
-  list.files(full.names = T)
-to_del <- generics::setdiff(existing_files, needed_files)
-file.remove(to_del) %>% all()
-
-# Finally, extract all that are missing (this is group 1)
-existing_files <- file.path(prepdata_path, "assigned_farms_meanyear") %>% 
+# Finally, extract all that are missing (this is group 1, where temperatures weren't extracted initially)
+existing_files <- here("data/prepped_data/assigned_farms_meanyear") %>% 
   list.files(full.names = T) %>% 
   basename() %>% 
   str_extract("\\d+(?=\\.qs$)") %>% 
   as.integer()
-
 to_get <- generics::setdiff(as.integer(mapped_farms), existing_files)
 
 if (length(to_get) > 0) {
@@ -1185,21 +1227,27 @@ if (length(to_get) > 0) {
     assigned_farms_mapped_ls,
     extract_point_location_temperature,
     global_raster_stack = global_raster_stack,
-    out_path = file.path(prepdata_path, "assigned_farms_meanyear"),
+    out_path = here("data/prepped_data/assigned_farms_meanyear"),
     overwrite = T, 
     .progress = T
   )
 }
 
-# Re-do extracted farms - this is always necessary, even if no changes have been made to assignments
-existing_files <- file.path(prepdata_path, "assigned_farms_meanyear") %>% 
+# Similar process for extracted farms. Since farm_IDs are now stable for locations/model_names, this does not need to be done every time
+extracted_farms <- assigned_farms %>% 
+  filter(source == "extracted")
+
+existing_files <- here("data/prepped_data/assigned_farms_meanyear") %>% 
   list.files(full.names = T) %>% 
   basename() %>% 
   str_extract("\\d+(?=\\.qs$)") %>% 
   as.integer()
 
-assigned_farms_extracted_ls <- assigned_farms %>% 
-  filter(!farm_ID %in% existing_files) %>% 
+to_get   <- setdiff(extracted_farms$farm_ID, existing_files)
+# cell_IDs <- decode_id(to_get)
+
+assigned_farms_extracted_ls <- extracted_farms %>% 
+  filter(farm_ID %in% to_get) %>% 
   group_by(farm_ID) %>% 
   group_split()
 
@@ -1207,10 +1255,16 @@ walk(
   assigned_farms_extracted_ls,
   extract_point_location_temperature,
   global_raster_stack = global_raster_stack,
-  out_path = file.path(prepdata_path, "assigned_farms_meanyear"),
+  out_path = here("data/prepped_data/assigned_farms_meanyear"),
   overwrite = T, 
   .progress = T
 )
+
+# Finally, see if there are any files in there that we don't need and delete them
+existing_files <- here("data/prepped_data/assigned_farms_meanyear") %>% list.files(full.names = T)
+needed_files   <- here("data/prepped_data/assigned_farms_meanyear", paste0("meanyear_farmID_", fix_int(assigned_farms$farm_ID, digits = 8), ".qs"))
+to_del         <- setdiff(existing_files, needed_files)
+file.remove(to_del) %>% all()
 ```
 
 # Summarise and visualise {#sec-summarise}
@@ -1220,9 +1274,8 @@ walk(
 #| fig-height: 6
 #| fig-width: 10
 #| fig-cap: "Map of all assigned farms, coloured by model name."
-#| eval: false
 
-assigned_farms <- file.path(prepdata_path, "assigned_farms.qs") %>% 
+assigned_farms <- here("data/prepped_data/assigned_farms.qs") %>% 
   qs_read() %>% 
   st_transform(crs = crs_robin) %>%
   st_make_valid()
@@ -1235,50 +1288,10 @@ p_bigmap_robinson +
   theme(legend.position = "bottom", legend.title = element_text(), legend.title.position = "top")
 ```
 
-```{r save-plots-per-country}
-#| code-summary: Plot the extracted farm locations by country
-#| eval: false
-
-assigned_farms <- qs_read(file.path(prepdata_path, "assigned_farms.qs"))
-lands <- ne_countries(scale = "large", return = "sf")
-
-# Set limits for plots by country?
-
-# iso <- "VNM"
-walk(
-  unique(assigned_farms$ISO3_Code),
-  function(iso) {
-    this_assigned <- assigned_farms %>% filter(ISO3_Code == iso)
-    this_EEZ <- EEZ_by_FAO_full %>% filter(ISO3_Code == iso)
-    this_land <- lands %>% filter(iso_a3 == iso)
-
-    ggplot() +
-      geom_sf(data = this_EEZ, aes(colour = F_CODE), fill = NA, linewidth = 0.75) +
-      scale_colour_brewer(name   = "FAO Fishing Region", palette = "Set2") +
-      new_scale_colour() +
-      geom_sf(data = this_land, colour = "black", fill = "lightgrey") +
-      geom_sf(data = this_assigned, aes(colour = model_name), size = 1.75) +
-      scale_colour_brewer(name   = "Model name", palette = "Dark2") +
-      coord_sf() +
-      facet_wrap(~model_name) +
-      theme_classic() +
-      labs(
-        title = unique(this_assigned$country),
-        x = "Longitude",
-        y = "Latitude"
-      )
-
-    ggsave(file.path(outs_path, "plots", "farm_locations", paste0(iso, ".png")))
-  },
-  .progress = T
-)
-```
-
 ```{r save-data-bymodel}
 #| code-summary: Load saved data for summarising
-#| eval: false
 
-all_temps_fnms <- file.path(prepdata_path, "assigned_farms_meanyear") %>% 
+all_temps_fnms <- here("data/prepped_data/assigned_farms_meanyear") %>% 
   list.files(full.names = T)
 
 model_names <- unique(assigned_farms$model_name)
@@ -1309,7 +1322,7 @@ walk(
 
     qs_save(
       temps,
-      file.path(prepdata_path, "farm_temps_bymodel", paste0("meanyear_farm_temps_", mn, ".qs"))
+      here("data/prepped_data/farm_temps_bymodel", paste0("meanyear_farm_temps_", mn, ".qs"))
     )
   },
   .progress = T
@@ -1319,10 +1332,10 @@ walk(
 ## Means of assigned meanyear temperatures
 
 ```{r get-assigned-meanyear-temeratures}
-#| eval: false
 
-files_bymodel <- file.path(prepdata_path, "farm_temps_bymodel") %>% 
-  list.files(full.names = T)
+files_bymodel <- here("data/prepped_data/farm_temps_bymodel") %>% 
+  list.files(full.names = T) %>% 
+  str_subset("meanyear")
 
 # fnm <- files_bymodel[1]
 model_name_temps <- map_dfr(
@@ -1343,7 +1356,6 @@ num_models <- length(levels(model_name_temps$model_name))
 #| fig-cap: "Distribution of SST (°C) experienced by assigned farms across the mean year, grouped by model name."
 #| fig-height: 7
 #| fig-width: 9.5
-#| eval: false
 
 model_name_temps %>% 
   ggplot(aes(x = model_name, y = sst, fill = model_name)) +
@@ -1361,37 +1373,12 @@ model_name_temps %>%
   )
 ```
 
-```{r fig-assigned-farm-temps-map}
-#| code-summary: "Map of assigned farms coloured by model name"
-#| fig-cap: "Spatial distribution of assigned farms coloured by mean annual SST (°C). Black crosses indicate farms where temperature extraction returned NA."
-#| fig-height: 15
-#| eval: false
-
-assigned_farms <- qs_read(file.path(prepdata_path, "assigned_farms.qs"))
-
-p_bigmap_robinson +
-  geom_sf(
-    data  = st_transform(assigned_farms, crs = crs_robin),
-    aes(geometry = geometry, colour = model_name),
-    size  = 1.5
-  ) +
-  coord_sf() +
-  scale_fill_manual(
-    name   = "Model name",
-    values = colorRampPalette(brewer.pal(9, "Set1"))(num_models)
-  ) +
-  facet_wrap(~model_name, ncol = 2) +
-  prettyplot() +
-  theme() + 
-  rm_x_axis() + rm_y_axis()
-```
-
 ```{r fig-prod-perfarm}
 #| code-summary: "Map of assigned farms coloured by model name"
 #| fig-cap: "Spatial distribution of assigned farms coloured by mean annual SST (°C). Black crosses indicate farms where temperature extraction returned NA."
 #| eval: false
 
-assigned_farms <- qs_read(file.path(prepdata_path, "assigned_farms.qs"))
+assigned_farms <- qs_read(here("data/prepped_data/assigned_farms.qs"))
 
 assigned_farms %>%
   ggplot(aes(x = model_name, y = prod_perfarm, fill = model_name)) +

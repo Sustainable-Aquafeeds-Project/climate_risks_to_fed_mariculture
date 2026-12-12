@@ -47,7 +47,9 @@ library(furrr)
 #| output: false
 #| code-summary: "Source R scripts in use"
 
-here("src", "dirs.R") %>% source()
+bigdata_path <- if (str_detect(here(), "mnt/rdsi")) {"/mnt/rdsi/raw_data"} else {"D:/raw_data"}
+
+# here("src", "dirs.R") %>% source()
 here("src", "other_functions.R") %>% source()
 here("src", "mapping_vars.R") %>% source()
 ```
@@ -56,12 +58,12 @@ Once farm locations are assigned, temperatures need to be extracted into the fut
 
 ## Correcting temperatures
 
-Bias correction uses the decadal mean from 2015–2024 for both datasets (`data-prep-scripts/correcting-temperatures.R`). The change in temperature per grid cell from the CMIP projections is used as a delta applied on top of the contemporary NASA SST data (i.e. `corrected = CMIP_future − CMIP_meanyear + NASA_meanyear`). February 29 dates in leap years are handled by interpolating the adjacent meanyear layers (DOY 059 and DOY 060) with equal weights. The corrected rasters are saved to `bigdata_path/ESGF/EC-Earth3P-HR/projected_adjusted/`.
+Bias correction uses the decadal mean from 2015–2024 for both datasets prepared in [`data-prep-scripts/correcting-temperatures.R`](data-prep-scripts/correcting-temperatures.R). The change in temperature per grid cell from the CMIP projections is used as a delta applied on top of the contemporary NASA SST data (i.e. `corrected = CMIP_future − CMIP_meanyear + NASA_meanyear`). February 29 dates in leap years are handled by interpolating the adjacent meanyear layers (DOY 059 and DOY 060) with equal weights. The corrected rasters are saved to `bigdata_path/ESGF/EC-Earth3P-HR/projected_adjusted/`.
 
 ```{r projected-adjusted-files}
-#| code-summary: List the projected_adjusted files to check we're getting them from the correct place
+#| code-summary: List the corrected files to check we're getting them from the correct place
 
-tos_rast_fnms <- file.path(bigdata_path, "ESGF", "EC-Earth3P-HR", "projected_adjusted") %>% 
+tos_rast_fnms <- file.path(bigdata_path, "ESGF/EC-Earth3P-HR/corrected_rasts") %>% 
   list.files(full.names = T) %>% 
   sort()
 
@@ -74,7 +76,7 @@ tos_rast <- rast(tos_rast_fnms[1])
 ```{r load-assigned-farm-data}
 #| code-summary: Load saved data for summarising
 
-assigned_farms <- file.path(prepdata_path, "assigned_farms.qs") %>% 
+assigned_farms <- here("data/prepped_data/assigned_farms.qs") %>% 
   qs_read()
 ```
 
@@ -184,44 +186,6 @@ message(sprintf("%i of %i remaining farm IDs have cells from the expanded cell r
 message(sprintf("There are %i farm_IDs still remaining.", still_missing_3 %>% filter(is.na(new_cells)) %>% nrow()))
 ```
 
-After 4 rounds of searching progressively wider areas, there are still 85 farms missing temperatures. Where are they?
-
-```{r fig-where-are-the-missing-farms}
-#| code-summary: Show the missing farms and their nearest neighbour
-
-missing_farms <- still_missing_3 %>% 
-  filter(is.na(new_cells)) %>% 
-  pull(farm_ID)
-
-farm_points_missing <- assigned_farms %>% # includes a geometry column
-  mutate(is_missing = case_when(farm_ID %in% missing_farms ~ T, T ~ F)) %>% 
-  select(farm_ID, is_missing) %>% 
-  mutate(type = "missing")
-
-missing <- farm_points_missing %>% filter(is_missing)
-non_missing <- farm_points_missing %>% filter(!is_missing)
-
-nearest_idx <- sf::st_nearest_feature(missing, non_missing)
-nearst_non_missing <- non_missing[nearest_idx, ] %>% 
-  mutate(type = "nonmissing")
-
-paired <- rbind(missing, nearst_non_missing)
-duplicated <- cbind(
-  st_drop_geometry(missing), 
-  nearst_non_missing %>% st_drop_geometry() %>% rename(dup_farm_ID = farm_ID) %>% select(dup_farm_ID)
-) %>% 
-  select(farm_ID, dup_farm_ID)
-
-ggplot() +
-  geom_spatraster(data = tos_rast) +
-  geom_sf(data = paired, aes(geometry = geometry, colour = as.factor(type))) +
-  scale_fill_viridis_c(na.value = NA) +
-  scale_color_manual(values = c("missing" = "black", "nonmissing" = "red")) +
-  prettyplot() + coord_sf()
-```
-
-The missing farms are all in Chile. They're generally a little bit inland of the coast (up estuaries, etc) so they're not being well-captured by SST changes. However, they're extremely close to non-missing points of data, so we'll be copying those temperatures for those features.
-
 ```{r combine-all-assigned-cells-together}
 #| code-summary: Combine cell assignments
 
@@ -270,21 +234,11 @@ assigned_farms_cells <- assigned_farms_cells %>%
   ) %>%
   sf::st_set_geometry(geometry)
 
-# The ones copying from neighbours
-geometry <- sf::st_geometry(assigned_farms_cells) # so annoying
-assigned_farms_cells <- assigned_farms_cells %>% 
-  sf::st_drop_geometry() %>% 
-  rows_update(
-    duplicated %>% mutate(focal_cells = as.list(as.numeric(dup_farm_ID))) %>% select(farm_ID, focal_cells),
-    by = "farm_ID"
-  ) %>%
-  sf::st_set_geometry(geometry)
-
 # Finally check for any missing - should be none!
 assigned_farms_cells %>% 
   filter(length(focal_cells) == 0)
 
-qs_save(assigned_farms_cells, file.path(prepdata_path, "assigned_farms_focal_cells.qs"))
+qs_save(assigned_farms_cells, here("data/prepped_data/assigned_farms_focal_cells.qs"))
 ```
 
 # Extract future temperatures
@@ -293,11 +247,11 @@ qs_save(assigned_farms_cells, file.path(prepdata_path, "assigned_farms_focal_cel
 #| code-summary: Prep for temperature extraction
 
 # quick cleanup
-rm(geometry, still_missing_2, still_missing_3, assigned_4, assigned_8, assigned_exp, simple_assigned, farm_points_missing, non_missing, missing, paired, duplicated, still_missing_1, nearst_non_missing)
+rm(geometry, assigned_4, assigned_8, assigned_exp, simple_assigned, still_missing_1)
 gc()
 
 # Where to save the final temperature files?
-farm_temp_outputs <- file.path(prepdata_path, "assigned_farms_alltemps")
+farm_temp_outputs <- here("data/prepped_data/assigned_farms_alltemps")
 dir.create(farm_temp_outputs, showWarnings = F)
 
 # Group the projected-adjusted temperature raster files by year
@@ -311,9 +265,8 @@ tos_rast_fnms_ls <- split(tos_rast_fnms_ls, tos_rast_fnms_ls$year)
 
 ```{r split-mapped-extracted}
 #| code-summary: "Split focal cells by farm source (mapped vs extracted)"
-#| eval: false
 
-lookup_dir <- file.path(data_path, "intermediates", "farm_focal_lookup_files")
+lookup_dir <- here("data/intermediates/farm_focal_lookup_files")
 dir.create(lookup_dir, showWarnings = F, recursive = T)
 
 # "mapped" farms have fixed locations and only change in whether they're included.
@@ -349,7 +302,8 @@ This next cell extracts all temperatures in each year for every focal cell. This
 
 ```{r extract-temps-lookup-cells}
 #| code-summary: Extract all farm focal cells for each year, accumulating results into some lookup files
-#| eval: false
+
+overwrite <- F
 
 # yr_fnms <- tos_rast_fnms_ls[[1]]
 walk(
@@ -361,7 +315,7 @@ walk(
     extracted_file <- file.path(lookup_dir, paste0("extracted_", yr, "_EXTRACTED.qs"))
     
     # --- Mapped farms ---
-    if (!file.exists(main_file)) {
+    if (!file.exists(main_file) | overwrite) {
       # No main file yet: extract all mapped cells
       extract_year_cells(yr_fnms, mapped_cells, main_file)
       if (file.exists(extra_file)) file.remove(extra_file)
@@ -371,15 +325,15 @@ walk(
       missing_cells <- setdiff(mapped_cells, covered)
       if (length(missing_cells) > 0) {
         extract_year_cells(yr_fnms, missing_cells, extra_file)
-      } else if (file.exists(extra_file)) {
+      } else if (file.exists(extra_file) | overwrite) {
         file.remove(extra_file)
       }
     }
     
-    # --- Extracted farms: always re-extract ---
-    if (length(extracted_cells) > 0) {
+    # --- Extracted farms ---
+    if (length(extracted_cells) > 0 & overwrite) {
       extract_year_cells(yr_fnms, extracted_cells, extracted_file)
-    } else if (file.exists(extracted_file)) {
+    } else if (file.exists(extracted_file) | overwrite) {
       file.remove(extracted_file)
     }
   },
@@ -393,7 +347,7 @@ The focal cell temperatures are then combined according to the focal cell lookup
 #| code-summary: Assemble per-farm files from the extracted temperatures in the lookup tables
 #| eval: false
 
-assigned_farms_cells <- file.path(prepdata_path, "assigned_farms_focal_cells.qs") %>% qs_read()
+assigned_farms_cells <- here("data/prepped_data/assigned_farms_focal_cells.qs") %>% qs_read()
 
 subset_farms <- assigned_farms_cells %>% 
   sf::st_drop_geometry() %>% 
@@ -401,8 +355,7 @@ subset_farms <- assigned_farms_cells %>%
     out_file = file.path(farm_temp_outputs, paste0("farm_", fix_int(farm_ID, digits = 8), ".qs")),
     file_exists = file.exists(out_file)
   ) %>% 
-  # Extracted farms may have moved, so always redo them; mapped farms only if no output yet
-  filter(source == "extracted" | !file_exists) %>% # comment out if overwriting everything
+  # filter(!file_exists) %>% # comment out if overwriting everything
   pull(farm_ID) %>% 
   unique()
 
@@ -460,12 +413,6 @@ future_walk(
 
 plan(sequential)
 
-# ! Warning! Cell 87416 has missing temperatures!   
-# ! Warning! Cell 87479 has missing temperatures!   
-# ! Warning! Cell 87520 has missing temperatures!   
-# ! Warning! Cell 87521 has missing temperatures!   
-# ! Warning! Cell 87525 has missing temperatures!   
-
 farms_needed <- assigned_farms %>% pull(farm_ID) %>% unique()
 farms_done   <- file.path(farm_temp_outputs) %>% list.files() %>% str_remove_all("farm_|.qs") %>% as.integer()
 setdiff(farms_needed, farms_done)
@@ -475,27 +422,31 @@ Saving temperatures by model_name is just a convenience measure for future analy
 
 ```{r farm-temperatures-by-model}
 #| code-summary: Save farm temperatures by model names
-#| eval: false
 
 model_names <- unique(assigned_farms$model_name)
+model_farms <- assigned_farms %>% 
+  group_by(model_name) %>%
+  group_split() %>%
+  set_names(model_names)
 
-# mn <- model_names[11]
-walk(
+# fms <- model_farms[[11]]
+# mn  <- model_names[11]
+walk2(
+  model_farms,
   model_names,
-  function (mn) {
-    model_farms <- assigned_farms %>% 
-      filter(model_name == mn)
+  function (fms, mn) {
+    farm_IDs <- fms %>% pull(farm_ID) %>% unique()
 
     temps <- file.path(farm_temp_outputs) %>% 
       list.files(full.names = T) %>% 
-      str_subset(paste0(fix_int(model_farms$farm_ID, 8), collapse = "|")) %>% 
+      str_subset(paste0(fix_int(farm_IDs, 8), collapse = "|")) %>% 
       map_dfr(qs_read)
 
-    model_farms <- model_farms %>% 
+    model_farms <- fms %>% 
       left_join(temps, by = join_by(farm_ID)) %>% 
       mutate(year = year(date) %>% as.factor())
 
-    qs2::qs_save(model_farms, file.path(prepdata_path, "farm_temps_bymodel", paste0("farm_temps_", mn, ".qs")))
+    qs2::qs_save(model_farms, here("data/prepped_data/farm_temps_bymodel", paste0("farm_temps_", mn, ".qs")))
   },
   .progress = T
 )
