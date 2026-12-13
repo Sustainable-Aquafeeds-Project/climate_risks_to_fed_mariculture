@@ -52,3 +52,7 @@ rsconnect/
 
 /.quarto/
 **/*.quarto_ipynb
+
+# Testing files
+testing/*
+testing/*/*
