@@ -1,7 +1,30 @@
 library(tidyverse)
-library(Polychrome)
 library(igraph)
 library(colorspace)
+
+# Greedy maximally-distinct palette (replacement for Polychrome::createPalette).
+# Starts from the seed colours and repeatedly adds the candidate colour that is
+# farthest (in CIELAB space) from every colour already in the palette.
+create_distinct_palette <- function(n, seeds, 
+                                    hues = seq(0, 350, by = 10),
+                                    chromas = c(40, 70, 100),
+                                    lums = c(35, 55, 75)) {
+  cand_grid <- expand.grid(h = hues, c = chromas, l = lums)
+  cand_hex <- hcl(cand_grid$h, cand_grid$c, cand_grid$l, fixup = TRUE)
+  cand_lab <- grDevices::convertColor(t(col2rgb(cand_hex)) / 255, from = "sRGB", to = "Lab")
+  seed_lab <- grDevices::convertColor(t(col2rgb(seeds)) / 255, from = "sRGB", to = "Lab")
+  
+  pal <- seeds
+  pal_lab <- seed_lab
+  while (length(pal) < n) {
+    # minimum distance from each candidate to the current palette
+    d <- apply(cand_lab, 1, function(x) min(sqrt(colSums((t(pal_lab) - x)^2))))
+    best <- which.max(d)
+    pal <- c(pal, cand_hex[best])
+    pal_lab <- rbind(pal_lab, cand_lab[best, , drop = FALSE])
+  }
+  unname(pal[seq_len(n)])
+}
 
 here::here("src", "dirs.R") %>% source()
 
@@ -31,7 +54,7 @@ for (i in order(rowSums(adj), decreasing = TRUE)) {
 }
 
 k <- max(color_id)
-base <- createPalette(k, c("#3B82F6", "#EF4444", "#10B981"))
+base <- create_distinct_palette(k, c("#3B82F6", "#EF4444", "#10B981"))
 # base <- desaturate(darken(base, amount = 0.1), amount = 0.2)
 models_pal <- setNames(base[color_id], all_models) # still a fixed named vector
 models_lab <- c(
