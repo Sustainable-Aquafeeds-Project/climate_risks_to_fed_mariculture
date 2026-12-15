@@ -1,0 +1,432 @@
+---
+title: "8: Fuzzy logic risk for farm-scale production"
+subtitle: "FAO Climate Change Risks to Fed Mariculture"
+author: 
+  - Gage Clawson
+  - Tormey Reimer
+date: last-modified
+---
+
+::: {style="display: flex; justify-content: space-between;"}
+[← Previous: Habitat suitability](07_habitat_suitability.qmd)
+
+[Next: Combined risk →](09_combined_risk.qmd)
+:::
+
+```{r setup}
+#| cache: false
+#| include: false
+
+library(here)
+library(tidyverse)
+library(purrr)
+library(qs2)
+library(sf)
+
+bigdata_path <- if (str_detect(here(), "mnt/rdsi")) {"/mnt/rdsi/raw_data"} else {"D:/raw_data"}
+
+here("src/other_functions.R") %>% source()
+here("src/fuzzy_functions.R") %>% source()
+```
+
+# Aims
+
+Here we calculate risk for the farm-scale production by combining our hazard and exposure metrics through the use of fuzzy logic modeling. We follow the approach created by William Cheung in these papers:
+
+* [Compound climate risks threaten aquatic food system benefits](https://www.nature.com/articles/s43016-021-00368-9) [@tigchelaar_compound_2021]
+* [A fuzzy logic expert system to estimate intrinsic extinction vulnerabilities of marine fishes to fishing](https://www.sciencedirect.com/science/article/pii/S000632070500042X?via%3Dihub) [@cheung_fuzzy_2005]
+* [Opportunities for climate-risk reduction through effective fisheries management](https://onlinelibrary.wiley.com/doi/10.1111/gcb.14390) [@cheung_opportunities_2018]
+* [Using fuzzy logic to determine the vulnerability of marine species to climate change](https://onlinelibrary.wiley.com/doi/10.1111/gcb.13869) [@jones_using_2018]
+
+General workflow:
+
+ - Projected change in produced biomass (%s or proportions) ---> Fuzzy hazard
+ - Normalized 2025 production between species (0-1) ---> Fuzzy exposure
+ - H_fuzzy + E_fuzzy ---> Fuzzy risk rules and algo ---> Risk (0-1)
+
+# Get data
+
+```{r get-production-data}
+#| code-summary: Load farm production outputs and calculate mean biomass change per country, species and warming level
+
+GLW_ls       <- list("GLW_1.5" = 2018:2037,   "GLW_2.0" = 2032:2051,   "GLW_3.0" = 2055:2074,  "GLW_4.0" = 2075:2094)
+assigned_farms <- here("data/prepped_data/assigned_farms_fao_report.qs") %>% qs_read()
+
+prod_data <- here("outputs/data/farm_production_consolidated/MC500") %>% 
+  list.files(pattern = "\\.qs$", full.names = T) %>% 
+  map_dfr(qs_read) %>% 
+  dplyr::select(-feed_prov, -feed_prov_per_biomass) %>% 
+  left_join(assigned_farms %>% st_drop_geometry() %>% dplyr::select(farm_ID, ISO3_Code, model_name), by = "farm_ID")
+
+biomass_2025 <- prod_data %>% 
+  filter(year == 2025) %>% 
+  rename(biomass_2025 = biomass) %>% 
+  dplyr::select(-year)
+
+GLW_biomass <- prod_data %>% 
+  left_join(biomass_2025, by = c("ISO3_Code", "model_name", "farm_ID")) %>% 
+  mutate(biomass_change = (biomass - biomass_2025) / biomass_2025)
+
+GLW_biomass <- map2_dfr(
+  GLW_ls,
+  names(GLW_ls),
+  function(yrs, glw) {
+    GLW_biomass %>% 
+      filter(year %in% yrs) %>% 
+      group_by(ISO3_Code, model_name) %>% 
+      reframe(biomass_change = mean(biomass_change, na.rm = T)) %>% 
+      mutate(GLW = glw)
+  }
+)
+```
+
+## Hazard
+
+As with the feed supply side, we take any risk (change) score > 0 to be 0 (no decline), and any negative change as just the proportion (e.g., -10% change = 0.1, -60% change = 0.6). 
+
+```{r hazard-score}
+#| code-summary: Convert biomass change to a hazard score (declines only) and plot its distribution
+#| fig-cap: "Distribution of hazard values (proportional biomass decline relative to 2025) across all country, species and warming-level combinations."
+
+H_fuzzy <- GLW_biomass %>% 
+  mutate(hazard_value = ifelse(biomass_change >= 0, 0, abs(biomass_change))) %>% 
+  dplyr::select(ISO3_Code, model_name, GLW, hazard_value, biomass_change)
+
+hist(H_fuzzy$hazard_value)
+```
+
+## Exposure
+
+The exposure is here the current (2025) production of each species, normalized between 0 and 1 within each country. Note that via this method countries with only one species will have an exposure of 1 for that species, regardless of production volume. Countries with extremely small sectors may therefore show high risk even if the absolute production is small. 
+
+```{r exposure-score}
+#| code-summary: Calculate exposure as each species' proportion of 2025 national production and plot by species
+#| fig-cap: "Distribution of exposure values (proportion of 2025 national production) for each farmed species."
+
+E_fuzzy <- prod_data %>% 
+  filter(year == 2025) %>% 
+  group_by(ISO3_Code, model_name) %>% 
+  reframe(biomass_2025 = sum(biomass, na.rm = T)) %>% 
+  filter(!is.na(model_name)) %>%
+  group_by(ISO3_Code) %>% 
+  mutate(biomass_2025_prop = biomass_2025/sum(biomass_2025)) %>% 
+  ungroup() %>% 
+  dplyr::select(ISO3_Code, model_name, exposure_value = biomass_2025_prop, biomass_2025)
+
+ggplot(E_fuzzy) +
+  geom_histogram(aes(x = exposure_value)) +
+  facet_wrap(~model_name, scales = "free") +
+  theme_classic()
+```
+
+# Fuzzy memberships
+
+The triangular and shoulder membership functions (`triangle_mf()`, `left_shoulder_mf()`, `right_shoulder_mf()`) and the minimum membership threshold (`membership_threshold` = 0.2, applied via `apply_membership_threshold()`) are defined in `src/fuzzy_functions.R`, sourced in the setup chunk.
+
+```{r hazard-fuzzy-score}
+#| code-summary: Fuzzify hazard values into low, medium, high and very high memberships
+
+hazard_fuzzy <- H_fuzzy %>%
+  mutate(
+    # hazard_value = pmax(hazard_value, 0),
+
+    # Raw memberships
+    hazard_low_raw       = left_shoulder_mf( hazard_value, full_until = 0,    zero_at = 0.20), # this is for the low membership. Tells us that it is 0 at 0.2
+    hazard_medium_raw    = triangle_mf(      hazard_value, left       = 0,    peak    = 0.20, right = 0.50), # this is for the medium membership. Tells us the range
+    hazard_high_raw      = triangle_mf(      hazard_value, left       = 0.20, peak    = 0.50, right = 0.80), # high membership, tells us the range
+    hazard_very_high_raw = right_shoulder_mf(hazard_value, zero_until = 0.50, full_at = 0.80), # very high uses right hand shoulder. Fully very high when you reach 0.8 (see table above)
+    
+    # Apply minimum membership threshold
+    hazard_low = apply_membership_threshold(hazard_low_raw, 0.2),
+    hazard_medium = apply_membership_threshold(hazard_medium_raw, 0.2),
+    hazard_high = apply_membership_threshold(hazard_high_raw, 0.2),
+    hazard_very_high = apply_membership_threshold(hazard_very_high_raw, 0.2)
+  )
+```
+
+```{r exposure-fuzzy-score}
+#| code-summary: Fuzzify exposure values into low, medium, high and very high memberships
+
+exposure_fuzzy <- E_fuzzy %>%
+  mutate(    
+    # Raw memberships
+    exposure_low_raw       = left_shoulder_mf( exposure_value, full_until = 0.125, zero_at = 0.375),
+    exposure_medium_raw    = triangle_mf(      exposure_value, left = 0.125,       peak = 0.375,     right = 0.625),
+    exposure_high_raw      = triangle_mf(      exposure_value, left = 0.375,       peak = 0.625,     right = 0.875),
+    exposure_very_high_raw = right_shoulder_mf(exposure_value, zero_until = 0.625, full_at = 0.875),
+    
+    # Apply minimum membership threshold
+    exposure_low = apply_membership_threshold(exposure_low_raw, 0.2),
+    exposure_medium = apply_membership_threshold(exposure_medium_raw, 0.2),
+    exposure_high = apply_membership_threshold(exposure_high_raw, 0.2),
+    exposure_very_high = apply_membership_threshold(exposure_very_high_raw, 0.2)
+  )
+
+# So for exposure = 0.7, we get:
+# 
+# Low       = 0
+# Medium    = 0
+# High      = 0.7
+# Very high = 0.3
+```
+
+# Hazard × exposure rule matrix
+
+This matrix determines how fuzzy hazard and exposure memberships are combined to classify risk into low, medium, high, and very high risk categories.
+
+Our question is: **What are the risks to fed aquaculture production from climate-driven declines?**
+
+We follow the fuzzy rule structure used in the Cheung climate-risk framework (see links above). Unlike a rule system in which the final risk category is simply constrained by the lower of hazard and exposure, this rule matrix allows a high value in either component to increase overall risk. Thus, a very large climate-driven decline may still generate meaningful risk when exposure is relatively low, while very high exposure may amplify the consequences of even relatively modest climate-driven declines.
+
+The rule matrix is:
+
+| Hazard ↓ / Exposure → | Low        | Medium     | High          | Very high     |
+| --------------------- | ---------- | ---------- | ------------- | ------------- |
+| **Low**               | **Low**    | **Low**    | **Medium**    | **High**      |
+| **Medium**            | **Low**    | **Medium** | **High**      | **High**      |
+| **High**              | **Medium** | **High**   | **High**      | **Very high** |
+| **Very high**         | **High**   | **High**   | **Very high** | **Very high** |
+
+Importantly, we additionally distinguish between **low risk** and the **absence of modeled risk**. The fuzzy rule matrix is only applied where both climate hazard and 2025 production are greater than zero.
+
+If $H = 0$, or 2025 production $D = 0$, then $R = 0$ and the observation is classified as **No risk**.
+
+This prevents cases with no projected climate-driven decline from receiving a positive climate-risk score simply because exposure is high.
+
+## Example
+
+Suppose one country/species combination has:
+
+* Biomass change = −60%
+* Exposure = 0.7
+
+For hazard, a 60% decline gives:
+
+$$
+\mu_{H,\text{high}}
+=
+\frac{0.8-0.6}{0.8-0.5}
+=
+0.667
+$$
+
+and:
+
+$$
+\mu_{H,\text{very high}}
+=
+\frac{0.6-0.5}{0.8-0.5}
+=
+0.333.
+$$
+
+Thus, the observation has approximately two-thirds membership in high hazard and one-third membership in very high hazard.
+
+For exposure, $E=0.7$ gives:
+
+$$
+\mu_{E,\text{high}}
+=
+\frac{0.875-0.7}{0.875-0.625}
+=
+0.7
+$$
+
+and:
+
+$$
+\mu_{E,\text{very high}}
+=
+\frac{0.7-0.625}{0.875-0.625}
+=
+0.3.
+$$
+
+All memberships exceed the minimum membership threshold of 0.2 and are therefore retained.
+
+Four fuzzy rules consequently fire:
+
+| Hazard          | Exposure       | Result    | Rule strength |
+| --------------- | -------------- | --------- | ------------- |
+| High 0.667      | High 0.70      | High      | 0.667         |
+| High 0.667      | Very high 0.30 | Very high | 0.300         |
+| Very high 0.333 | High 0.70      | Very high | 0.333         |
+| Very high 0.333 | Very high 0.30 | Very high | 0.300         |
+
+For each rule, rule strength is calculated using the fuzzy AND operator:
+
+$$
+\text{Rule strength}
+=
+\min(\mu_H,\mu_E).
+$$
+
+Rules producing the same final risk category are then aggregated using the maximum rule strength.
+
+Therefore:
+
+$$
+\mu_{\text{risk,high}}
+=
+0.667
+$$
+
+and:
+
+$$
+\mu_{\text{risk,very high}}
+=
+\max(0.300,0.333,0.300)
+=
+0.333.
+$$
+
+## Calculate fuzzy risk
+
+Exposure is country × animal system, whereas hazard is country × animal system × decade. No modeled climate-driven risk exists if there is no projected biomass decline (`hazard_value = 0`, i.e. `biomass_change >= 0`), OR production in 2025 is zero (`biomass_2025 = 0`). This override is necessary because a hazard value of zero has full membership in the *low* hazard fuzzy set, and the low-hazard row of the rule matrix would otherwise still yield medium or high risk when exposure is high.
+
+```{r join-datasets}
+#| code-summary: Join hazard and exposure, apply the fuzzy rule matrix, and zero out no-risk observations
+
+risk_fuzzy <- left_join(hazard_fuzzy, exposure_fuzzy, by = join_by(ISO3_Code, model_name))
+
+# Remove observations without exposure estimates for now, then apply the rule
+# matrix (see apply_fuzzy_rules() in src/fuzzy_functions.R)
+risk_fuzzy <- risk_fuzzy %>%
+  filter(!is.na(exposure_value)) %>% 
+  apply_fuzzy_rules(no_risk_when = hazard_value == 0 | biomass_2025 == 0)
+```
+
+```{r quick-look}
+#| code-summary: Preview fuzzy risk memberships and plot them against biomass change and 2025 production
+#| fig-cap: "Fuzzy risk category memberships by projected biomass change and log 2025 production, facetted by global warming level. Point size shows membership strength."
+
+# risk_fuzzy %>% dplyr::select(-contains("hazard"), -contains("exposure"), -contains("rule")) %>% head()
+
+risk_fuzzy %>% 
+  dplyr::select(-contains("hazard"), -contains("exposure"), -contains("rule")) %>% 
+  pivot_longer(cols = c(risk_low, risk_medium, risk_high, risk_very_high), names_to = "risk_category", values_to = "membership") %>%
+  filter(membership > 0) %>%
+  ggplot() +
+  geom_point(aes(y = biomass_change, x = log(biomass_2025), color = risk_category, size = membership)) +
+  facet_wrap(~GLW) +
+  theme_classic()
+```
+
+## Defuzzify into one risk score
+
+@tigchelaar_compound_2021 assign representative values of:
+
+* Low = 0.01
+* Medium = 0.25
+* High = 0.75
+* Very high = 1.00
+
+Thus, zero is reserved specifically for observations where either there is no projected climate-driven decline (biomass is stable or increases) or 2025 production is zero. Low fuzzy risk remains positive and is represented by a value of 0.01.
+
+For the example above:
+
+$$
+\mu_{\text{high}}=0.667
+$$
+
+and:
+
+$$
+\mu_{\text{very high}}=0.333.
+$$
+
+The defuzzified risk score is:
+
+$$
+R=
+\frac{
+\mu_{\text{high}}(0.75)
++
+\mu_{\text{very high}}(1)
+}{
+\mu_{\text{high}}
++
+\mu_{\text{very high}}
+}
+$$
+
+or:
+
+$$
+R=
+\frac{
+0.667(0.75)
++
+0.333(1)
+}{
+0.667+0.333
+}.
+$$
+
+Thus, $R=0.833$.
+
+A raw-material supply experiencing a 60% projected decline and an exposure value of 0.7 therefore receives a risk score of approximately **0.833**.
+
+The observation has membership in both the high and very-high risk categories, and the continuous score lies between the representative values assigned to high risk (0.75) and very-high risk (1), weighted by its membership in each category.
+
+By contrast, an observation with zero projected climate-driven decline would receive $R=0$ regardless of exposure, because there is no modeled climate hazard. Similarly, an observation with zero 2025 production would receive a risk score of zero because nothing is exposed to the hazard.
+
+```{r defuzzify-risk}
+#| code-summary: Defuzzify memberships into a single weighted-average risk score, with zero for no-risk observations
+
+# Weighted-average defuzzification (see defuzzify_risk() in src/fuzzy_functions.R)
+risk_defuzzy <- risk_fuzzy %>%
+  defuzzify_risk(values = c(low = 0.01, medium = 0.25, high = 0.75, very_high = 1.00))
+```
+
+For interpretation, the key distinction is therefore:
+
+$$
+\boxed{
+\begin{aligned}
+0 &= \text{No modeled risk}\\
+0.01 &= \text{Low risk}\\
+0.25 &= \text{Medium risk}\\
+0.75 &= \text{High risk}\\
+1.00 &= \text{Very high risk}
+\end{aligned}
+}
+$$
+
+These values represent the centers used for defuzzification rather than strict boundaries between risk categories.
+
+::: note
+Question: Why aren't the categories given equal widths? With the above points and using a "nearest" assignment approach, the "low" category has width 0.12 (0.01 - 0.13), "medium" has width 0.25 (0.13 - 0.38), "high" has width 0.37 (0.38 - 0.75), and "very high" has width 0.25 (0.75 - 1). Why wouldn't we use values of 0.125, 0.375, 0.625, and 0.875 to give equal widths? 
+
+The answer is that the representative values are not intended to define strict boundaries between risk categories, but rather to provide a weighted average for defuzzification. The "low" category is intentionally narrow because it represents a small but non-zero risk, while the "high" category is broader to capture a wider range of significant risks. The chosen values reflect the relative importance and impact of each risk level in the context of climate-driven declines in farm-scale production.
+:::
+
+```{r save-final-data}
+#| code-summary: Add alternative risk scores for comparison, save final farm-scale risk data, and plot fuzzy risk distribution
+#| fig-cap: "Distribution of defuzzified fuzzy-logic risk scores for farm-scale production, facetted by global warming level."
+
+risk_final_df <- risk_defuzzy %>%
+  dplyr::select(ISO3_Code, model_name, GLW, biomass_change, biomass_2025, hazard_value, exposure_value, risk_score_fuzzy = risk_score) %>%
+  mutate(
+    risk_score_multiply = exposure_value*hazard_value,
+    risk_score_average = (exposure_value + hazard_value) / 2,
+    risk_score_euclid = sqrt(exposure_value^2 + hazard_value^2) / sqrt(2)
+  )
+
+# Save 
+qs_save(risk_final_df, here("outputs/data/risk/risk_data_farmscale.qs"))
+
+ggplot(risk_final_df, aes(x = risk_score_fuzzy)) + 
+  geom_histogram() +
+  facet_wrap(~GLW) +
+  theme_classic()
+```
+
+# References 
+
+::: {style="display: flex; justify-content: space-between;"}
+[← Previous: Habitat suitability](07_habitat_suitability.qmd)
+
+[Next: Combined risk →](09_combined_risk.qmd)
+:::

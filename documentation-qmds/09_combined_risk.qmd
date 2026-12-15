@@ -1,0 +1,356 @@
+---
+title: "9: Combining production and supply risks"
+subtitle: "FAO Climate Change Risks to Fed Mariculture"
+author: 
+  - Tormey Reimer
+date: last-modified
+---
+
+::: {style="display: flex; justify-content: space-between;"}
+[← Previous: Fuzzy logic risk for farm-scale production](08_risk_fuzzy_logic.qmd)
+
+[Next: Home →](../index.qmd)
+:::
+
+```{r setup}
+#| cache: false
+#| include: false
+
+library(here)
+library(tidyverse)
+library(purrr)
+library(qs2)
+library(sf)
+library(patchwork)
+
+bigdata_path <- if (str_detect(here(), "mnt/rdsi")) {"/mnt/rdsi/raw_data"} else {"D:/raw_data"}
+
+here("src/other_functions.R") %>% source()
+here("src/fuzzy_functions.R") %>% source()
+```
+
+# Aims
+
+This document combines the fuzzy logic risk score from the production side and the feed supply side. We will not be combinbing them into a single risk score as they're not directly comparable.
+
+# Get data
+
+```{r get-risk-data}
+#| code-summary: Load farm production outputs and calculate mean biomass change per country, species and warming level
+
+farm_risk <- here("outputs/data/risk/risk_data_farmscale.qs") %>% 
+  qs_read() %>% 
+  mutate(GLW = as.factor(GLW)) %>% 
+  mutate(prod_category = case_when(
+    model_name %in% c("atlantic_salmon", "rainbow_trout") ~ "salmon_meat_aquaculture",
+    model_name %in% c("tuna_full", "tuna_ranch") ~ "tuna_meat_aquaculture",
+    model_name %in% c("whiteleg_shrimp", "tiger_prawn") ~ "shrimp_meat_aquaculture",
+    model_name %in% c("mud_crab") ~ "crustaceans_meat_aquaculture",
+    T ~ "marine-fish-general_meat_aquaculture"
+  ))
+
+feed_risk <- here("outputs/data/risk/risk_data_feedsupply.qs") %>% qs_read() %>% 
+  filter(period %in% c("GWL1.5", "GWL2.0", "GWL3.0", "GWL4.0")) %>% 
+  mutate(period = factor(period, levels = c("GWL1.5", "GWL2.0", "GWL3.0", "GWL4.0"), labels = c("GLW_1.5", "GLW_2.0", "GLW_3.0", "GLW_4.0")))
+```
+
+First run some checks to see which countries are included/excluded.
+
+```{r missing-countries}
+farm_countries <- farm_risk$ISO3_Code %>% unique() %>% sort()
+feed_countries <- feed_risk$iso3c %>% unique() %>% sort()
+
+setdiff(farm_countries, feed_countries)
+setdiff(feed_countries, farm_countries)
+```
+
+For now, we're going to exclude these countries. We'll come back to them.
+
+# Re-calculate risks so they match
+
+In the end, we want to combine the farm production risk and feed supply risk into a single dataset. The feed supply risk dataset is broken down by country, animal-production industry, raw material, and global warming level. The farm production risk dataset is broken down by country, model name (animal-production industry) and global warming level.
+
+For maximum compatibility, I'm going to re-calculate the fuzzy risk score so that the feed supply risk dataset is broken down by country, animal-production industry, and global warming level (aggregating raw materials) and the farm production risk dataset is also broken down by country, animal-production industry, and global warming level (aggregating model names/species).
+
+Rather than averaging the final defuzzified scores (which blurs the non-linear category values of 0.01, 0.25, 0.75, 1.00) or re-defining hazard and exposure at the aggregate level (which would require a new exposure normalisation), we aggregate at the level of the **fuzzy risk memberships**:
+
+1. Re-fuzzify the saved `hazard_value` and `exposure_value` for each sub-unit (species or raw material) using the same membership functions and rule matrix as the previous documents. Because the memberships are deterministic functions of these two values, this reproduces the sub-unit scores exactly.
+2. Treat "no modeled risk" as a fifth output category (`risk_none`) with full membership where `hazard_value = 0` or the 2025 tonnage is zero, so that sub-units with no projected decline still contribute to the aggregate rather than being silently dropped.
+3. Take the 2025 tonnage-weighted mean of the five risk memberships across sub-units within each country × animal-production industry × global warming level. Weights are 2025 production biomass (farm side) and 2025 raw material demand (feed side).
+4. Defuzzify the aggregated memberships with the usual weighted average. `risk_none` carries a representative value of zero, so it enters the denominator but not the numerator: a basket that is half no-risk and half very-high risk scores 0.5, rather than 1.0 (which is what dropping the no-risk sub-units would give).
+
+Tonnage-weighted means of `hazard_value` and `exposure_value` are also carried through so the simpler risk metrics below can be calculated at the same level of aggregation.
+
+```{r aggregate-fuzzy-risk-function}
+#| code-summary: Function to re-fuzzify sub-unit hazard and exposure, aggregate memberships by weighted mean, and defuzzify
+
+aggregate_fuzzy_risk <- function(df, ..., weight) {
+  df %>%
+    mutate(
+      # Hazard memberships (same breakpoints as documents 08 and feed-supply 03)
+      hazard_low       = apply_membership_threshold(left_shoulder_mf( hazard_value, full_until = 0,    zero_at = 0.20)),
+      hazard_medium    = apply_membership_threshold(triangle_mf(      hazard_value, left = 0,    peak = 0.20, right = 0.50)),
+      hazard_high      = apply_membership_threshold(triangle_mf(      hazard_value, left = 0.20, peak = 0.50, right = 0.80)),
+      hazard_very_high = apply_membership_threshold(right_shoulder_mf(hazard_value, zero_until = 0.50, full_at = 0.80)),
+      
+      # Exposure memberships
+      exposure_low       = apply_membership_threshold(left_shoulder_mf( exposure_value, full_until = 0.125, zero_at = 0.375)),
+      exposure_medium    = apply_membership_threshold(triangle_mf(      exposure_value, left = 0.125, peak = 0.375, right = 0.625)),
+      exposure_high      = apply_membership_threshold(triangle_mf(      exposure_value, left = 0.375, peak = 0.625, right = 0.875)),
+      exposure_very_high = apply_membership_threshold(right_shoulder_mf(exposure_value, zero_until = 0.625, full_at = 0.875))
+    ) %>%
+    
+    # Rule matrix (min for AND, max within output category); no-risk override
+    apply_fuzzy_rules(no_risk_when = hazard_value == 0 | {{ weight }} == 0) %>%
+    mutate(risk_none = if_else(no_risk, 1, 0)) %>%
+    
+    # Weighted mean of memberships (and of raw hazard/exposure) across sub-units
+    group_by(...) %>%
+    summarise(
+      n_units        = n(),
+      weight_total   = sum({{ weight }}, na.rm = TRUE),
+      hazard_value   = weighted.mean(hazard_value,   {{ weight }}, na.rm = TRUE),
+      exposure_value = weighted.mean(exposure_value, {{ weight }}, na.rm = TRUE),
+      across(c(risk_none, risk_low, risk_medium, risk_high, risk_very_high),
+             ~ weighted.mean(.x, {{ weight }}, na.rm = TRUE)),
+      .groups = "drop"
+    ) %>%
+    
+    # Defuzzify, with risk_none contributing a representative value of 0
+    mutate(
+      no_risk             = risk_none >= 1 - 1e-9,   # every sub-unit was no-risk
+      risk_membership_sum = risk_none + risk_low + risk_medium + risk_high + risk_very_high,
+      risk_score_fuzzy = case_when(
+        no_risk ~ 0,
+        is.na(risk_membership_sum) | risk_membership_sum == 0 ~ NA_real_,
+        TRUE ~ (risk_low * 0.01 + risk_medium * 0.25 + risk_high * 0.75 + risk_very_high * 1.00) / risk_membership_sum
+      )
+    )
+}
+```
+
+```{r recalculate-farm-risk}
+#| code-summary: Aggregate farm production risk from species to animal-production industry (weighted by 2025 biomass)
+
+farm_risk_agg <- farm_risk %>% 
+  aggregate_fuzzy_risk(ISO3_Code, prod_category, GLW, weight = biomass_2025) %>% 
+  defuzzify_risk()
+
+farm_risk_agg %>% count(n_units)
+```
+
+```{r recalculate-feed-risk}
+#| code-summary: Aggregate feed supply risk from raw material to animal-production industry (weighted by 2025 raw material demand)
+
+feed_risk_agg <- feed_risk %>% 
+  aggregate_fuzzy_risk(iso3c, animal_system, period, weight = rm_tonnes) %>% 
+  defuzzify_risk()
+
+feed_risk_agg %>% count(n_units)
+```
+
+## Other risk metrics
+
+For comparison with the fuzzy score, we also calculate three simpler combinations of the (tonnage-weighted) hazard and exposure values: their product, their mean, and their normalised Euclidean distance from the origin.
+
+```{r other-risk-metrics}
+#| code-summary: Add product, mean and Euclidean risk metrics to both aggregated datasets
+
+add_other_risk_metrics <- function(df) {
+  df %>%
+    mutate(
+      risk_score_multiply = exposure_value * hazard_value,
+      risk_score_average  = (exposure_value + hazard_value) / 2,
+      risk_score_euclid   = sqrt(exposure_value^2 + hazard_value^2) / sqrt(2)
+    )
+}
+
+farm_risk_agg <- add_other_risk_metrics(farm_risk_agg)
+feed_risk_agg <- add_other_risk_metrics(feed_risk_agg)
+```
+
+# Combine risk datasets
+
+```{r combine-datasets}
+risk_cols <- c(
+  # "hazard_value", "exposure_value", "n_units", 
+  "weight_total", # "no_risk", 
+  "risk_score_fuzzy", "risk_score_multiply", "risk_score_average", "risk_score_euclid", "risk_class"
+  )
+
+all_risk <- left_join(
+  farm_risk_agg %>% dplyr::select(ISO3_Code, prod_category, GLW, weight_total, all_of(risk_cols)),
+  feed_risk_agg %>% dplyr::select(iso3c, animal_system, period, all_of(risk_cols)),
+  by = c("ISO3_Code" = "iso3c", "prod_category" = "animal_system", "GLW" = "period"),
+  suffix = c("_farm", "_feed")
+) %>% 
+  mutate(
+    risk_class_feed = factor(risk_class_feed, 
+      levels = c("no_risk", "low", "medium", "high", "very_high"), 
+      labels = c("None", "Low", "Medium", "High", "V High")),
+    risk_class_farm = factor(risk_class_farm, 
+      levels = c("no_risk", "low", "medium", "high", "very_high"), 
+      labels = c("None", "Low", "Medium", "High", "V High")),
+    prod_category = factor(prod_category, 
+      levels = c("marine-fish-general_meat_aquaculture", "salmon_meat_aquaculture", "tuna_meat_aquaculture", "shrimp_meat_aquaculture", "crustaceans_meat_aquaculture"),
+      labels = c("General fish", "Salmon", "Tuna", "Shrimp", "Crustaceans"))
+  )
+```
+
+```{r fig-fuzzy}
+#| fig-cap: "Fuzzy risk scores for feed supply and farm supply. Columns show the different global warming levels, while rows show the different fed aquaculture production categories. Points show different countries, with the size of the point corresponding to each country's total production of that category in 2025. Colours show the fuzzy risk categories of each country x production sector x GLW."
+
+# Create a nice bivariate palette
+risk_levels <- levels(all_risk$risk_class_farm)
+
+risk_pal <- bivariate_palette(
+  risk_levels, risk_levels,
+  col_00 = corner_sets[["orange_teal"]]["col_00"], 
+  col_10 = corner_sets[["orange_teal"]]["col_10"],
+  col_01 = corner_sets[["orange_teal"]]["col_01"], 
+  col_11 = corner_sets[["orange_teal"]]["col_11"]
+)
+
+p_legend <- bivariate_legend(risk_levels, risk_levels, risk_pal)
+
+all_risk %>% 
+  mutate(risk_combo = interaction(risk_class_farm, risk_class_feed)) %>% 
+  ggplot(aes(
+    x = risk_score_fuzzy_farm, 
+    y = risk_score_fuzzy_feed, 
+    color = risk_combo, 
+    size = weight_total_farm
+  )) +
+  geom_point() +
+  scale_x_continuous(breaks = seq(0, 0.75, 0.25), limits = c(-0.01, 1.01)) +
+  scale_y_continuous(breaks = seq(0, 1.00, 0.20), limits = c(0, 0.58)) +
+  scale_color_manual(values = risk_pal, drop = FALSE, guide = "none") +
+  scale_size_continuous(guide = "none") +
+  facet_grid(rows = vars(prod_category), cols = vars(GLW)) +
+  theme_bw() + 
+  labs(x = "Farm production risk (fuzzy)", y = "Feed supply risk (fuzzy)") +
+  p_legend + plot_layout(widths = c(5, 1))
+```
+
+
+```{r fig-euclid}
+#| fig-cap: "Euclidean risk scores for feed supply and farm supply. Columns show the different global warming levels, while rows show the different fed aquaculture production categories. Points show different countries, with the size of the point corresponding to each countrys' total production of that category in 2025. Colours show the fuzzy risk categories of each country x production sector x GLW."
+
+max_farm <- max(all_risk$risk_score_euclid_farm, na.rm = T)
+max_feed <- max(all_risk$risk_score_euclid_feed, na.rm = T)
+
+all_risk %>% 
+  mutate(risk_combo = interaction(risk_class_farm, risk_class_feed)) %>% 
+  ggplot(aes(
+    x = risk_score_euclid_farm, 
+    y = risk_score_euclid_feed, 
+    color = risk_combo, 
+    size = weight_total_farm
+  )) +
+  geom_point() +
+  scale_x_continuous(breaks = seq(0, 1, 0.25), limits = c(0, max_farm * 1.1)) +
+  scale_y_continuous(breaks = seq(0, 1, 0.20), limits = c(0, max_feed * 1.1)) +
+  scale_color_manual(values = risk_pal, drop = FALSE, guide = "none") +
+  scale_size_continuous(guide = "none") +
+  facet_grid(rows = vars(prod_category), cols = vars(GLW)) +
+  theme_bw() + 
+  labs(x = "Farm production risk (Euclidean)", y = "Feed supply risk (Euclidean)") +
+  p_legend + plot_layout(widths = c(5, 1))
+```
+
+```{r fig-multiply}
+#| fig-cap: "Multiplied risk scores for feed supply and farm supply. Columns show the different global warming levels, while rows show the different fed aquaculture production categories. Points show different countries, with the size of the point corresponding to each countrys' total production of that category in 2025. Colours show the fuzzy risk categories of each country x production sector x GLW."
+
+max_farm <- max(all_risk$risk_score_multiply_farm, na.rm = T)
+max_feed <- max(all_risk$risk_score_multiply_feed, na.rm = T)
+
+all_risk %>% 
+  mutate(risk_combo = interaction(risk_class_farm, risk_class_feed)) %>% 
+  ggplot(aes(
+    x = risk_score_multiply_farm, 
+    y = risk_score_multiply_feed, 
+    color = risk_combo, 
+    size = weight_total_farm
+  )) +
+  geom_point() +
+  scale_x_continuous(breaks = seq(0, 1, 0.25), limits = c(0, max_farm * 1.1)) +
+  scale_y_continuous(breaks = seq(0, 1, 0.05), limits = c(0, max_feed * 1.1)) +
+  scale_color_manual(values = risk_pal, drop = FALSE, guide = "none") +
+  scale_size_continuous(guide = "none") +
+  facet_grid(rows = vars(prod_category), cols = vars(GLW)) +
+  theme_bw() + 
+  labs(x = "Farm production risk (multiply)", y = "Feed supply risk (multiply)") +
+  p_legend + plot_layout(widths = c(5, 1))
+```
+
+```{r fig-average}
+#| fig-cap: "Average risk scores for feed supply and farm supply. Columns show the different global warming levels, while rows show the different fed aquaculture production categories. Points show different countries, with the size of the point corresponding to each countrys' total production of that category in 2025. Colours show the fuzzy risk categories of each country x production sector x GLW."
+
+max_farm <- max(all_risk$risk_score_average_farm, na.rm = T)
+max_feed <- max(all_risk$risk_score_average_feed, na.rm = T)
+
+all_risk %>% 
+  mutate(risk_combo = interaction(risk_class_farm, risk_class_feed)) %>% 
+  ggplot(aes(
+    x = risk_score_average_farm, 
+    y = risk_score_average_feed, 
+    color = risk_combo, 
+    size = weight_total_farm
+  )) +
+  geom_point() +
+  scale_x_continuous(breaks = seq(0, 1, 0.25), limits = c(0, max_farm * 1.1)) +
+  scale_y_continuous(breaks = seq(0, 1, 0.10), limits = c(0, max_feed * 1.1)) +
+  scale_color_manual(values = risk_pal, drop = FALSE, guide = "none") +
+  scale_size_continuous(guide = "none") +
+  facet_grid(rows = vars(prod_category), cols = vars(GLW)) +
+  theme_bw() + 
+  labs(x = "Farm production risk (average)", y = "Feed supply risk (average)") +
+  p_legend + plot_layout(widths = c(5, 1))
+```
+
+
+## Explore differences in risk metrics
+
+```{r fig-different-risk-metrics-feed}
+#| fig-cap: "Lines show the range of feed supply simple risk scores (fuzzy, euclidean, multiply and average), and points show fuzzy risk scores. Different countries are represented along the x-axis (alphabetical by ISO3 code)."
+
+all_risk %>% 
+  dplyr::select(ISO3_Code, prod_category, GLW, risk_score_fuzzy_feed, risk_score_multiply_feed, risk_score_average_feed, risk_score_euclid_feed) %>%
+  mutate(
+    min_score = pmin(risk_score_multiply_feed, risk_score_average_feed, risk_score_euclid_feed, na.rm = TRUE), 
+    max_score = pmax(risk_score_multiply_feed, risk_score_average_feed, risk_score_euclid_feed, na.rm = TRUE)
+  ) %>%
+  ggplot(aes(x = ISO3_Code, y = risk_score_fuzzy_feed, color = GLW, ymin = min_score, ymax = max_score)) +
+  geom_point() +
+  geom_errorbar() +
+  facet_grid(rows = vars(prod_category), cols = vars(GLW)) +
+  theme_classic() +
+  theme(axis.title.x = element_blank(), axis.text.x = element_blank(), axis.ticks.x = element_blank()) +
+  labs(x = NULL, y = "Risk score", title = "Feed supply risk scores")
+```
+
+```{r fig-different-risk-metrics-farm}
+#| fig-cap: "Lines show the range of farm production simple risk scores (fuzzy, euclidean, multiply and average), and points show fuzzy risk scores. Different countries are represented along the x-axis (alphabetical by ISO3 code)."
+
+all_risk %>% 
+  dplyr::select(ISO3_Code, prod_category, GLW, risk_score_fuzzy_farm, risk_score_multiply_farm, risk_score_average_farm, risk_score_euclid_farm) %>%
+  mutate(
+    min_score = pmin(risk_score_multiply_farm, risk_score_average_farm, risk_score_euclid_farm, na.rm = TRUE), 
+    max_score = pmax(risk_score_multiply_farm, risk_score_average_farm, risk_score_euclid_farm, na.rm = TRUE)
+  ) %>%
+  ggplot(aes(x = ISO3_Code, y = risk_score_fuzzy_farm, color = GLW, ymin = min_score, ymax = max_score)) +
+  geom_point() +
+  geom_errorbar() +
+  facet_grid(rows = vars(prod_category), cols = vars(GLW)) +
+  theme_classic() +
+  theme(axis.title.x = element_blank(), axis.text.x = element_blank(), axis.ticks.x = element_blank()) +
+  labs(x = NULL, y = "Risk score", title = "Farm production risk scores")
+```
+
+# References 
+
+::: {style="display: flex; justify-content: space-between;"}
+[← Previous: Fuzzy logic risk for farm-scale production](08_risk_fuzzy_logic.qmd)
+
+[Next: Home →](../index.qmd)
+:::
