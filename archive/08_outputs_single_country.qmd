@@ -9,7 +9,7 @@ date: last-modified
 ::: {style="display: flex; justify-content: space-between;"}
 [← Previous: Habitat suitability](07_habitat_suitability.qmd)
 
-[Next: Home →](../index.qmd)
+[Next: Consolidated outputs](09_outputs_consolidated.qmd)
 :::
 
 # Overview {#sec-overview}
@@ -804,5 +804,5 @@ summarise_HS(HS_rasts_coastal, HS_weighted_coastal) %>%
 ::: {style="display: flex; justify-content: space-between;"}
 [← Previous: Habitat suitability](07_habitat_suitability.qmd)
 
-[Next: Home →](../index.qmd)
+[Next: Consolidated outputs](09_outputs_consolidated.qmd)
 :::
